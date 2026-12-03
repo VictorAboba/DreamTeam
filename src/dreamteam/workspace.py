@@ -1459,7 +1459,8 @@ class Workspace:
             raise ToolError(f"Cannot write '{rel}': {exc.strerror or exc}.") from exc
 
     async def _store_and_commit(self, actor: str, p: Path, rel: str, data: bytes, op: str,
-                                stored: Callable[[], None] | None = None) -> str | None:
+                                stored: Callable[[], None] | None = None,
+                                writer: Callable[[], Any] | None = None) -> str | None:
         """Write the file, emit file.changed and commit only this path as `actor`. `stored` runs once the write
         succeeded (the file read marks move then, docs/SPEC.md §7.3), never for a write whose call was cancelled.
 
@@ -1470,7 +1471,7 @@ class Workspace:
             self._write_seq += 1
             self._write_started[key] = self._write_seq
             self._writing[key] = self._writing.get(key, 0) + 1
-            store = asyncio.ensure_future(self._store(p, rel, data))
+            store = asyncio.ensure_future(writer() if writer is not None else self._store(p, rel, data))
             late = False
             try:
                 await asyncio.shield(store)
@@ -1487,6 +1488,58 @@ class Workspace:
                 if not late:
                     self._write_ended(key)
             return await self._commit_locked(actor, f"{op} {rel}", rel)
+
+    async def _store_upload(self, p: Path, rel: str, chunks: Any, max_bytes: int, max_mb: int) -> int:
+        """Stream a new file without following links or replacing an existing name; remove every partial write."""
+        from .copyfrom import CopyError   # local: copyfrom already imports workspace
+
+        root = self._real_root()
+        file = None
+        created = False
+        total = 0
+        try:
+            def open_new():
+                parent = p.parent.resolve()
+                if (parent != root and not parent.is_relative_to(root)) or is_link(p):
+                    raise ToolError(f"Refusing to write '{rel}': its folder or the file resolves outside the workspace.")
+                flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+                         | getattr(os, "O_BINARY", 0))
+                return os.fdopen(os.open(p, flags, 0o666), "wb")
+
+            file = await asyncio.to_thread(open_new)
+            created = True
+            async for chunk in chunks:
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
+                    raise CopyError(f"The file is larger than {max_mb} MB ([workspace] copy_max_mb).", 413)
+                await asyncio.to_thread(file.write, chunk)
+            await asyncio.to_thread(file.close)
+            file = None
+            return total
+        finally:
+            if file is not None:
+                import contextlib
+                with contextlib.suppress(OSError, ValueError):
+                    await asyncio.to_thread(file.close)
+            if created and file is not None:
+                import contextlib
+                with contextlib.suppress(OSError):
+                    await asyncio.to_thread(os.unlink, p)
+
+    async def upload(self, actor: str, path: str, chunks: Any, *, max_mb: int) -> int:
+        """Create one binary file from async chunks, then emit and commit it like the other workspace writes."""
+        p = self.resolve(path)
+        rel = self.rel(p)
+        self._refuse_skills_mirror(rel)
+        async with self._io_lock:
+            self.check_writable(actor, rel)
+            if p.exists() or p.is_symlink():
+                raise FileExistsError(rel)
+            await self._store_and_commit(actor, p, rel, b"", "create",
+                                         writer=lambda: self._store_upload(p, rel, chunks, max_mb * 2 ** 20, max_mb))
+        return p.stat().st_size
 
     def _write_ended(self, key: str) -> None:
         if self._writing[key] > 1:

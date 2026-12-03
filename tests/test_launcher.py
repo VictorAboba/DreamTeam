@@ -61,6 +61,52 @@ def _post(c, path, body):
     return c.post(path, content=json.dumps(body), headers={"content-type": "application/json"})
 
 
+def test_pwa_routes_in_launcher(client):
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.status_code == 200 and manifest.headers["cache-control"] == "no-cache"
+    assert manifest.json()["start_url"] == manifest.json()["scope"] == "/"
+    worker = client.get("/sw.js")
+    assert worker.status_code == 200 and worker.headers["cache-control"] == "no-cache"
+    assert "application/javascript" in worker.headers["content-type"]
+    page = client.get("/")
+    assert '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">' in page.text
+    assert '<meta name="theme-color" content="#0b0b0d">' in page.text
+    assert '<script src="/static/pwa.js"></script>' in page.text
+    assert client.get("/static/offline.html").status_code == 200
+
+
+def test_session_file_upload_raw_path(client):
+    created = _post(client, "/api/sessions", {"title": "Upload", "goal": "Upload", "description": ""})
+    sid = created.json()["session"]["id"]
+    response = client.post(f"/s/{sid}/api/files/upload?path=.&filename=raw.bin", content=b"\x00\xff",
+                           headers={"content-type": "application/octet-stream"})
+    assert response.status_code == 201, response.text
+    assert response.json()["size"] == 2
+    assert client.post(f"/s/{sid}/api/files/upload/?path=.&filename=nope", content=b"x",
+                       headers={"content-type": "application/octet-stream"}).status_code == 415
+    assert client.post(f"/s/{sid}/api/files/upload?path=.&filename=json", content=b"{}",
+                       headers={"content-type": "application/json"}).status_code == 415
+    root = client.manager.swarms[sid].workspace.root
+    assert _post(client, f"/api/sessions/{sid}/stop", {}).status_code == 200
+    stopped = client.post(f"/s/{sid}/api/files/upload?path=.&filename=stopped.bin", content=b"no",
+                          headers={"content-type": "application/octet-stream"})
+    assert stopped.status_code == 409 and not (root / "stopped.bin").exists()
+    assert client.get(f"/s/{sid}/api/files/download?path=raw.bin").content == b"\x00\xff"
+
+
+def test_session_file_download_raw_bytes(client):
+    created = _post(client, "/api/sessions", {"title": "Download", "goal": "Download", "description": ""})
+    sid = created.json()["session"]["id"]
+    uploaded = client.post(f"/s/{sid}/api/files/upload?path=.&filename=raw.bin", content=b"\x00\xff\x80",
+                           headers={"content-type": "application/octet-stream"})
+    assert uploaded.status_code == 201, uploaded.text
+    response = client.get(f"/s/{sid}/api/files/download?path=raw.bin")
+    assert response.status_code == 200 and response.content == b"\x00\xff\x80"
+    assert response.headers["content-type"].startswith("application/octet-stream")
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["content-disposition"].startswith("attachment;")
+
+
 def test_sessions_rest_and_session_routing(client):
     c = client
     assert c.get("/api/hub").json()["mode"] == "launcher"

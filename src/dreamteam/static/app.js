@@ -76,6 +76,9 @@ const I18N = {
     f_parent_id: "родитель", f_crew: "групповая задача (участников)", crew_ordinary: "обычная задача",
     op_create: "создал(а) файл", op_write: "перезаписал(а) файл", op_edit: "изменил(а) файл",
     locked_by: "Заблокирован: {owner}", select_file: "Выберите файл слева", workspace: "workspace",
+    upload_file: "Загрузить файл", uploading: "Загрузка…", upload_done: "Файл {name} загружен",
+    upload_failed: "Не удалось загрузить файл: {error}",
+    download_file: "Скачать",
     unlock: "Снять блокировку",
     unlock_confirm: "Снять блокировку, которую поставил(а) {owner}, с {path}? Участников, которые ждут этот файл, разбудят.",
     ws_folder: "Папка сессии", ws_default: "своя папка", ws_adopted: "папка проекта", ws_moved: "перенесена", ws_missing_badge: "папки нет",
@@ -380,6 +383,9 @@ const I18N = {
     f_parent_id: "parent", f_crew: "crew", crew_ordinary: "ordinary task",
     op_create: "created file", op_write: "rewrote file", op_edit: "edited file",
     locked_by: "Locked by {owner}", select_file: "Select a file on the left", workspace: "workspace",
+    upload_file: "Upload file", uploading: "Uploading…", upload_done: "Uploaded {name}",
+    upload_failed: "Upload failed: {error}",
+    download_file: "Download",
     unlock: "Unlock",
     unlock_confirm: "Remove {owner}'s lock on {path}? The members waiting for this file are woken.",
     ws_folder: "Session folder", ws_default: "own folder", ws_adopted: "project folder", ws_moved: "moved", ws_missing_badge: "missing",
@@ -3196,7 +3202,16 @@ function fileView(path, content, source) {
  * file of an unknown kind or above Highlight.MAX_CHARS stays plain). */
 function codeHtml(path, text) { return HIGHLIGHT.render(text, HIGHLIGHT.language(path)); }
 /** The open file's text in the viewer (S.fileText), formatted or as its source (S.fileSource, the toggle). */
+function fileDownloadUrl(path) {
+  return `${BASE}/api/files/download?path=${encodeURIComponent(path)}`;
+}
 function renderFileContent() {
+  const download = $("#file-download");
+  download.classList.toggle("hidden", !S.openFile);
+  if (S.openFile) {
+    download.href = fileDownloadUrl(S.openFile);
+    download.setAttribute("download", S.openFile.split("/").pop());
+  }
   const view = fileView(S.openFile, S.fileText || "", S.fileSource);
   setHtml($("#file-content"), view.formatted ? "" : codeHtml(S.openFile, S.fileText || ""));
   $("#file-content").classList.toggle("hidden", view.formatted);
@@ -3225,6 +3240,27 @@ async function openFile(path, quiet = false) {
     renderFileList();
     if (!quiet && isNarrow()) view.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (e) { if (!quiet) toast(errText(e), "err"); }
+}
+async function uploadFile(file) {
+  if (!file) return;
+  const button = $("#file-upload"), input = $("#file-upload-input"), dir = S.fileDir;
+  button.disabled = true;
+  button.textContent = t("uploading");
+  try {
+    const query = new URLSearchParams({ path: dir, filename: file.name });
+    const response = await fetch(`${BASE}/api/files/upload?${query}`, {
+      method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file,
+    });
+    if (!response.ok) throw responseFailure(response.status, await response.text());
+    toast(t("upload_done", { name: file.name }));
+    if (S.fileDir === dir) await openDir(dir);
+  } catch (e) {
+    toast(t("upload_failed", { error: errText(e) }), "err");
+  } finally {
+    button.disabled = false;
+    button.textContent = t("upload_file");
+    input.value = "";
+  }
 }
 const scheduleFiles = makeScheduler(() => { if (S.tab === "files") openDir(S.fileDir); }, undefined);
 
@@ -3960,6 +3996,8 @@ function init() {
   $("#drawer-close").addEventListener("click", closeDrawer);
   $("#start-session-btn").addEventListener("click", startSession);
   $("#file-mode").addEventListener("click", toggleFileSource);
+  $("#file-upload").addEventListener("click", () => $("#file-upload-input").click());
+  $("#file-upload-input").addEventListener("change", (e) => uploadFile(e.target.files[0]));
   // the line above the composer while a question holds the swarm (renderDrawerHead)
   $("#composer").insertAdjacentHTML("beforebegin", '<div class="chat-hint hidden" id="chat-hint" role="status"></div>');
   $("#composer").addEventListener("submit", (e) => { e.preventDefault(); sendComposer(); });
@@ -4005,7 +4043,7 @@ if (typeof module !== "undefined" && module.exports) {
     // Markdown (markdown.js) where agents', members' and the user's texts are shown
     md, decorate, MD_CACHE, mdFieldHtml, syncMdField, editMdField, taskResultHtml, renderTaskModal, updateTaskModal,
     renderMcp, renderTriggers, fileView, renderFileContent, toggleFileSource, openFile, isMarkdownPath, codeHtml,
-    renderFileList, unlockFile,
+    renderFileList, unlockFile, uploadFile, fileDownloadUrl,
     // skills: the Skills tab, its packages rows, the attach dialog, the standalone library, the role chips
     SK, apiRaw, actError, loadSkillData, roleSkillsOf, skillChipsHtml, skillSourceState, depsReason, skillDepsHtml,
     skillPreviewHtml, skillCardHtml, skillLibraryHtml, renderSkills, attachRows, attachWarnings, attachRowHtml, renderAttachList,

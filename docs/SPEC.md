@@ -4519,11 +4519,18 @@ API token (`hubauth.api_digest()`), and the request goes on. The cookie and `?to
 hub.json; `dreamteam sandbox` sets it). `serve(swarm, host, port, ..., on_started=)` sets
 `swarm.hub_url = public_base(host, port) + "/mcp"`, calls back once listening and shuts down gracefully when
 cancelled. Pages (`/`, launcher `/`) are sent with `Cache-Control: no-store`; `/static` is `UIStaticFiles`
-(`Cache-Control: no-cache`: browsers revalidate, so an upgraded server never runs a stale app.js).
+(`Cache-Control: no-cache`: browsers revalidate, so an upgraded server never runs a stale app.js). Both pages link the
+origin-root manifest and register `/sw.js` with scope `/`, making the board and the sessions page installable. The
+manifest and worker are routes of both `create_app` and `create_launcher_app`, with `Cache-Control: no-cache`. The
+worker caches a fixed, versioned set of same-origin static assets and a static offline notice only. Navigation is
+network-first and a live navigation response is never cached; offline it falls back to that notice. API, WebSocket,
+session HTML and workspace responses, non-GET requests and other origins never enter its caches.
 
 | method path | response |
 |---|---|
 | GET `/` | static/index.html |
+| GET `/manifest.webmanifest` | the origin-wide PWA manifest (`start_url` and `scope` `/`, standalone, PNG 192/512) |
+| GET `/sw.js` | the PWA service worker; both this and the manifest are `Cache-Control: no-cache` |
 | GET `/static/{file}` | static files |
 | GET `/api/state` | snapshot (§14.1 below) |
 | GET `/api/roles` | `{"language": swarm language, "roles": [{key, name, description, instructions, model, builtin, names, skills}], "hidden": [same]}`: the visible roles of the catalog in the swarm's language (§17.3; the board's hire dialog, the TUI's `/roles`), and the hidden ones, which a hire by name still resolves; `names`: every spelling `roles.find_role` resolves to the role (its name and id, a built-in role's name in either language); also for a stopped session; not in the snapshot (several KB) |
@@ -4536,6 +4543,8 @@ cancelled. Pages (`/`, launcher `/`) are sent with `Cache-Control: no-store`; `/
 | GET `/api/events?since=&limit=&types=` | events |
 | GET `/api/agents/{name}/activity?limit=` | `agent.activity` events of that agent |
 | GET `/api/files?path=` | dir → {"type":"dir","entries":[...]}; file → {"type":"file","content","truncated"} |
+| GET `/api/files/download?path=<file>` | the original bytes as `application/octet-stream` with `Content-Disposition: attachment`; missing paths, directories, `.git`, links outside the workspace and multiply-linked files are 404 without content disclosure |
+| POST `/api/files/upload?path=<dir>&filename=<segment>` | raw `application/octet-stream` → 201 `{"path","size"}`; streams at most `[workspace] copy_max_mb`, allows an empty file, never overwrites (409), removes partial writes and uses the workspace file.changed/git path. Only this exact raw path (also under `/s/{sid}/`) is exempt from the JSON POST rule; a stopped session refuses it with 409 while downloads stay readable |
 | POST `/api/act/{tool}` | run tool as USER: body = args → {"ok": bool, "result": str}; the user's `jobs` and `job_stop` (§7.1) go through it too: background jobs have no endpoint of their own; with `X-DreamTeam-Auto-Reply: 1` it first calls `swarm.auto_reply_seen()` (below) |
 | GET `/api/skills` | `{library_dir, library: [entry], claude: [item], host: [entry], sandbox, container, limits: {max_mb, max_files, max_attached, max_archive_mb}, install, attached: [snapshot item + source_digest]}` (§19): the Skills tab; `source_digest` is the attached skill's own source now (`SessionSkills.source_digest`: "Update" compares with it only) |
 | POST `/api/skills` | an import body (§19 "Requests": exactly one of `path`, `zip`, `git`, `claude`, `host`; `pick`, `replace`) plus `attach?: bool` → the import report + `install`; with `attach` every imported skill is attached as `library:<name>` (`attached: [{name, status, files}]`, `failed: [{name, error, status}]`, as `attach_source`); `attach` on a stopped session is 409 `STOPPED_SKILLS_TEXT` (importing works) |
@@ -4641,8 +4650,12 @@ reaches it as well. The token closes that.
   of a host), or, on a GET/HEAD, `?token=<token>`, which is answered with 303 to the same path and query without it,
   `Set-Cookie: <name>=<the token the URL brought>; Path=/; HttpOnly; SameSite=Strict`, `Cache-Control: no-store`. The
   `Location` is always a path on the hub: the raw path is percent-encoded except plain path characters (`\`, tab and
-  newline included: a browser reads `/\host` as `//host`) and its leading slashes become one. Without a token: 401
-  `TOKEN_TEXT` with `WWW-Authenticate: Bearer realm="DreamTeam"`, or `websocket.close` 1008 before accept
+  newline included: a browser reads `/\host` as `//host`) and its leading slashes become one. Without a token, a
+  browser GET/HEAD for an HTML page (`Accept: text/html`, including `/` and `/s/{sid}/`) gets a 401 RU/EN form whose
+  GET password field `token` submits to that existing flow. It has no JavaScript or storage, and sends
+  `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and a CSP allowing only its inline style and same-self form.
+  API, static, manifest, service-worker and `/mcp` responses, non-HTML clients and other methods keep 401 `TOKEN_TEXT`
+  with `WWW-Authenticate: Bearer realm="DreamTeam"`; WebSockets keep `websocket.close` 1008 before accept
   (WebSockets: header or cookie, never the query). A request the cookie authorizes takes an `Origin` only if it is
   its own (`same_origin`: scheme, host and port), the public URL's or an allowed name (`cookie_origin_allowed`):
   SameSite counts every port of 127.0.0.1 as the same site. Comparisons are `hmac.compare_digest` of `sha256(given)`

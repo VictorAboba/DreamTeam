@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from starlette.testclient import TestClient
 
 import dreamteam
 from dreamteam import jobs as jobs_module
@@ -35,6 +36,7 @@ from dreamteam.llm.scripted import ScriptedLLM
 from dreamteam.models import USER, AgentStatus, Status
 from dreamteam.sessions import STOP_REASONS as SESSION_STOP_REASONS
 from dreamteam.swarm import Swarm
+from dreamteam.web import create_app
 from helpers.stacks import EXPECTED_CARDS, STACK_TASKS
 
 STATIC = Path(dreamteam.__file__).parent / "static"
@@ -4377,6 +4379,211 @@ def test_syntax_colours_are_readable_on_every_code_background():
                 if ratio < 4.5:
                     low.append((name, sname, k, round(ratio, 2)))
     assert low == []
+
+
+@needs_node
+def test_pwa_registers_origin_worker_and_caches_only_versioned_static_assets():
+    out = run_js(r"""
+      require(staticDir + "/pwa.js");
+      pwaListeners.load();
+      await Promise.resolve();
+      out.registration = pwaRegistrations;
+
+      require(staticDir + "/sw.js");
+      let install;
+      swListeners.install({ waitUntil: (promise) => { install = promise; } });
+      await install;
+      out.cached = pwaCached;
+      let activate;
+      swListeners.activate({ waitUntil: (promise) => { activate = promise; } });
+      await activate;
+      out.deleted = pwaDeleted;
+      out.claimed = pwaClaimed;
+
+      let navigation;
+      globalThis.fetch = async () => { throw new Error("offline"); };
+      swListeners.fetch({ request: { method: "GET", mode: "navigate", url: "http://127.0.0.1:8765/s/private/" },
+                          respondWith: (promise) => { navigation = promise; } });
+      out.offlineFallback = await navigation;
+      let intercepted = [];
+      for (const request of [
+        { method: "GET", mode: "cors", url: "http://127.0.0.1:8765/api/files?path=secret" },
+        { method: "POST", mode: "same-origin", url: "http://127.0.0.1:8765/static/app.js" },
+        { method: "GET", mode: "cors", url: "https://example.com/static/app.js" },
+      ]) swListeners.fetch({ request, respondWith: () => intercepted.push(request.url) });
+      out.intercepted = intercepted;
+    """, pre=r"""
+      const pwaListeners = {}, swListeners = {}, pwaRegistrations = [], pwaCached = [], pwaDeleted = [], pwaClaimed = [];
+      Object.defineProperty(globalThis, "navigator", { configurable: true, value:
+        { serviceWorker: { register: async (url, options) => pwaRegistrations.push({url, options}) } } });
+      globalThis.addEventListener = (name, fn) => { pwaListeners[name] = fn; };
+      globalThis.self = { location: { origin: "http://127.0.0.1:8765" },
+                          clients: { claim: async () => pwaClaimed.push(true) },
+                          addEventListener: (name, fn) => { swListeners[name] = fn; } };
+      const pwaCache = { addAll: async (urls) => pwaCached.push(...urls),
+                         match: async (key) => key.includes("offline.html") ? { offline: key } : null };
+      globalThis.caches = { open: async () => pwaCache, keys: async () => ["dreamteam-static-old", "other-cache"],
+                            delete: async (key) => { pwaDeleted.push(key); return true; },
+                            match: (key) => pwaCache.match(key) };
+    """)
+    assert out["registration"] == [{"url": "/sw.js", "options": {"scope": "/"}}]
+    assert out["cached"] and all(
+        url.startswith("/static/") and url.endswith("?v=1") for url in out["cached"])
+    assert not any(url.startswith(("/api/", "/s/")) for url in out["cached"])
+    assert out["deleted"] == ["dreamteam-static-old"]
+    assert out["claimed"] == [True]
+    assert out["offlineFallback"] == {"offline": "/static/offline.html?v=1"}
+    assert out["intercepted"] == []
+
+
+def test_pwa_routes_in_standalone_board(tmp_path):
+    swarm = make_swarm(tmp_path)
+    try:
+        with TestClient(create_app(swarm), base_url="http://127.0.0.1:8765") as client:
+            manifest = client.get("/manifest.webmanifest")
+            assert manifest.status_code == 200
+            assert manifest.headers["content-type"].startswith("application/manifest+json")
+            assert manifest.headers["cache-control"] == "no-cache"
+            assert manifest.json()["start_url"] == manifest.json()["scope"] == "/"
+            assert manifest.json()["display"] == "standalone"
+            assert {icon["sizes"] for icon in manifest.json()["icons"]} == {"192x192", "512x512"}
+            worker = client.get("/sw.js")
+            assert worker.status_code == 200 and worker.headers["cache-control"] == "no-cache"
+            assert worker.headers["content-type"].startswith("application/javascript")
+            page = client.get("/")
+            assert '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">' in page.text
+            assert '<meta name="theme-color" content="#0b0b0d">' in page.text
+            assert '<script src="/static/pwa.js"></script>' in page.text
+            for size in (192, 512):
+                icon = client.get(f"/static/pwa-{size}.png")
+                assert icon.status_code == 200 and icon.content.startswith(b"\x89PNG\r\n\x1a\n")
+                assert int.from_bytes(icon.content[16:20], "big") == size
+                assert int.from_bytes(icon.content[20:24], "big") == size
+    finally:
+        swarm.close()
+
+
+@needs_node
+def test_upload_file_ui_uses_current_directory_and_refreshes():
+    out = run_js(r"""
+      el("file-upload", { disabled: false });
+      el("file-upload-input", { value: "chosen" });
+      app.S.lang = "en";
+      app.S.fileDir = "docs/sub";
+      const file = { name: "raw data.bin", bytes: [0, 255, 1] };
+      await app.uploadFile(file);
+      out.calls = uploadCalls;
+      out.disabled = elements["file-upload"].disabled;
+      out.inputCleared = elements["file-upload-input"].value === "";
+      out.buttonText = elements["file-upload"].textContent;
+    """, pre=r"""
+      globalThis.location = { pathname: "/s/abc/" };
+      const uploadCalls = [];
+      globalThis.fetch = async (url, options) => {
+        uploadCalls.push({ url, method: options && options.method || "GET", body: options && options.body });
+        if (options && options.method === "POST") return { ok: true, status: 201,
+          json: async () => ({ path: "docs/sub/raw data.bin", size: 3 }), text: async () => "" };
+        return { ok: true, status: 200, json: async () => ({ entries: [] }), text: async () => "" };
+      };
+    """)
+    post = next(call for call in out["calls"] if call["method"] == "POST")
+    assert post["url"].startswith("/s/abc/api/files/upload?")
+    assert "path=docs%2Fsub" in post["url"] and "filename=raw+data.bin" in post["url"]
+    assert post["body"] == {"name": "raw data.bin", "bytes": [0, 255, 1]}
+    assert out["calls"][-1]["url"] == "/s/abc/api/files?path=docs%2Fsub"
+    assert out["disabled"] is False and out["inputCleared"] is True
+    assert out["buttonText"] == "Upload file"
+
+
+async def test_workspace_file_upload_binary_limits_conflicts_and_raw_type(tmp_path):
+    swarm = make_swarm(tmp_path)
+    swarm.config = dataclasses.replace(
+        swarm.config, workspace=dataclasses.replace(swarm.config.workspace, copy_max_mb=1))
+    await swarm.workspace.init()
+    try:
+        (swarm.workspace.root / "docs").mkdir()
+        with TestClient(create_app(swarm), base_url="http://127.0.0.1:8765") as client:
+            raw = b"\x00\xff\r\n\x80binary"
+            response = client.post("/api/files/upload?path=docs&filename=raw.bin", content=raw,
+                                   headers={"content-type": "application/octet-stream"})
+            assert response.status_code == 201, response.text
+            assert response.json() == {"path": "docs/raw.bin", "size": len(raw)}
+            assert (swarm.workspace.root / "docs/raw.bin").read_bytes() == raw
+            assert client.post("/api/files/upload?path=docs&filename=raw.bin", content=b"new",
+                               headers={"content-type": "application/octet-stream"}).status_code == 409
+            assert (swarm.workspace.root / "docs/raw.bin").read_bytes() == raw
+            empty = client.post("/api/files/upload?path=.&filename=empty", content=b"",
+                                headers={"content-type": "application/octet-stream"})
+            assert empty.status_code == 201 and empty.json()["size"] == 0
+            assert (swarm.workspace.root / "empty").read_bytes() == b""
+            too_big = client.post("/api/files/upload?path=.&filename=huge", content=b"x" * (2 ** 20 + 1),
+                                  headers={"content-type": "application/octet-stream"})
+            assert too_big.status_code == 413 and not (swarm.workspace.root / "huge").exists()
+            for name in ("../escape", "a/b", ".git", " "):
+                refused = client.post(f"/api/files/upload?path=.&filename={name}", content=b"x",
+                                      headers={"content-type": "application/octet-stream"})
+                assert refused.status_code in (400, 404)
+            assert client.post("/api/files/upload?path=.&filename=json", content=b"{}",
+                               headers={"content-type": "application/json"}).status_code == 415
+            assert client.post("/api/files/upload/?path=.&filename=lookalike", content=b"x",
+                               headers={"content-type": "application/octet-stream"}).status_code == 415
+            events = swarm.bus.recent(types=("file.changed",))
+            assert any(event["data"]["path"] == "docs/raw.bin" for event in events)
+    finally:
+        swarm.close()
+
+
+@needs_node
+def test_download_file_ui_link_keeps_session_base_and_escapes_path():
+    out = run_js(r"""
+      app.S.lang = "en";
+      el("file-content"); el("file-md");
+      el("file-download", { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; } });
+      el("file-mode", { textContent: "" });
+      app.S.openFile = "docs/raw data.bin";
+      app.S.fileText = "plain";
+      app.renderFileContent();
+      out.href = elements["file-download"].href;
+      out.download = elements["file-download"].getAttribute("download");
+      out.hidden = elements["file-download"].classList.contains("hidden");
+      out.helper = app.fileDownloadUrl("a/+.bin");
+    """, pre=r"""
+      globalThis.location = { pathname: "/s/abc/" };
+      globalThis.HIGHLIGHT = { render: (text) => text, language: () => "" };
+    """)
+    assert out["href"] == "/s/abc/api/files/download?path=docs%2Fraw%20data.bin"
+    assert out["download"] == "raw data.bin" and out["hidden"] is False
+    assert out["helper"] == "/s/abc/api/files/download?path=a%2F%2B.bin"
+
+
+async def test_workspace_file_download_binary_and_path_refusals(tmp_path):
+    swarm = make_swarm(tmp_path)
+    await swarm.workspace.init()
+    try:
+        root = swarm.workspace.root
+        (root / "docs").mkdir()
+        raw = b"\x00\xff\r\n\x80binary"
+        (root / "docs/raw.bin").write_bytes(raw)
+        outside = tmp_path / "outside-secret"
+        outside.write_bytes(b"do-not-leak")
+        try:
+            (root / "link").symlink_to(outside)
+            os.link(outside, root / "hardlink")
+        except OSError:
+            pass
+        with TestClient(create_app(swarm), base_url="http://127.0.0.1:8765") as client:
+            response = client.get("/api/files/download?path=docs/raw.bin")
+            assert response.status_code == 200 and response.content == raw
+            assert response.headers["content-type"].startswith("application/octet-stream")
+            assert response.headers["cache-control"] == "no-store"
+            assert response.headers["content-disposition"].startswith("attachment;")
+            assert "raw.bin" in response.headers["content-disposition"]
+            for path in (".", "missing", ".git/config", "../outside-secret", "link", "hardlink"):
+                refused = client.get(f"/api/files/download?path={path}")
+                assert refused.status_code == 404, (path, refused.status_code)
+                assert b"do-not-leak" not in refused.content
+    finally:
+        swarm.close()
 
 
 # ------------------------------------------------------------------------------------------------ API contract
