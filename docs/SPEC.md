@@ -7016,7 +7016,9 @@ dreamteam import FOLDER [--include CATEGORIES]... [--session ID|UID]... [--dry-r
     for `project` with a "files" check, the `claude-project:x` rows sent and dropped when the folder changes; the
     copy's «Обзор…» disabled in a container without api roots; `closeModal` asking for a typed `#ns-ws-path`.
 - **home.html + home.js + home.css** (launcher page, `/`): header (DreamTeam, tabs «Сессии» / «Скиллы» /
-  «Настройки», RU/EN, theme, connection state; the tab is kept in the URL hash, `#skills`); live updates from `/ws`
+  «Настройки», RU/EN, theme, connection state; the tab is kept in the URL hash, `#skills`); the logo of both pages is
+  `logo.svg` in the header and `favicon.svg`, and `logo-animated.svg` on the empty sessions list, all made by
+  scripts/logo.py; live updates from `/ws`
   plus a 5 s poll (a `sessions.changed` event with change "skills" or "skill-envs" reloads the skills); texts in ru
   and en.
   - Sessions tab: a big «Начать новую сессию» button, search and the filters all / running / stopped, and a

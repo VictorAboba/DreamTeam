@@ -6,7 +6,15 @@
 
     uv run scripts/logo.py --font jetbrains-mono-latin-700-normal.woff
 
-writes docs/assets/logo-mark.svg (the star alone, one file for light and dark backgrounds) and
+Without --font only the files with no wordmark are written. All of them:
+
+- src/dreamteam/static/, the web interface: logo.svg (the header: the same star of fewer, larger dots, readable at
+  30 px), logo-animated.svg (a copy of logo-mark-animated.svg, on the empty sessions page) and favicon.svg (a solid
+  star with two dots, for 16 px). The terminal interface has its own star of characters, printed by --terminal and
+  kept in src/dreamteam/tui/theme.py (LOGO).
+- docs/assets/, the README: the files below.
+
+It writes docs/assets/logo-mark.svg (the star alone, one file for light and dark backgrounds) and
 docs/assets/logo-light.svg / logo-dark.svg (the star with the "DreamTeam" wordmark, for GitHub's light and dark
 themes), plus an -animated copy of each. The wordmark is JetBrains Mono Bold (SIL OFL,
 github.com/JetBrains/JetBrainsMono) turned into outlines, because an SVG shown through <img> can't load fonts. Any
@@ -24,6 +32,7 @@ from __future__ import annotations
 import argparse
 import math
 import random
+import sys
 from pathlib import Path
 
 ACCENT = "#d97757"           # the accent of the board and the terminal UI
@@ -44,6 +53,13 @@ STRAGGLERS = [
     (46.6, 16.4, 1.2, .9), (50.6, 12.3, 1.05, .75), (54.9, 9.1, 0.92, .6), (59.4, 6.8, 0.78, .45), (63.4, 5.6, 0.62, .3),
     (14.6, 52.4, 1.1, .8), (10.8, 56.0, 0.9, .6), (7.0, 58.8, 0.72, .4),
 ]
+
+# the header's mark: (spacing, dot radius, star's width, outline's exponent) as above, for a star of 31 around (32, 32)
+SMALL = (2.6, (1.2, 3.0), 0.95, 0.62)
+SMALL_STRAGGLERS = [(50.0, 14.0, 3.6, 1.0), (59.0, 6.0, 2.6, .7), (14.0, 50.0, 3.2, .85)]
+FAVICON_STAR = "M32 2C34 22 42 30 62 32 42 34 34 42 32 62 30 42 22 34 2 32 22 30 30 22 32 2Z"
+# the terminal's star: rows of characters, the outline's exponent, and how deep inside it (0..1) • and ● begin
+TERMINAL = (9, 0.72, 0.15, 0.36)
 
 WORD = "DreamTeam"
 CAP = 24.0                   # cap height of the wordmark, in the mark's units
@@ -80,6 +96,45 @@ def mark_body() -> str:
     flying = "".join(f'<circle cx="{num(x)}" cy="{num(y)}" r="{num(r)}" opacity="{num(o)}"/>'
                      for x, y, r, o in STRAGGLERS)
     return f'<g fill="{ACCENT}">{star}</g><g fill="{GREY}">{flying}</g>'
+
+
+def small_body() -> str:
+    """The mark for small sizes: a sunflower like swarm_dots(), of fewer and larger dots."""
+    spacing, (r0, r1), width, p = SMALL
+    dots, i = [], 0
+    while (r := spacing * math.sqrt(i + 0.5)) <= 31:
+        x, y = r * math.cos(i * GOLDEN_ANGLE), r * math.sin(i * GOLDEN_ANGLE)
+        i += 1
+        v = (abs(x) / (31 * width)) ** p + (abs(y) / 31) ** p
+        if v <= 1:
+            dots.append((32 + x, 32 + y, r0 + (r1 - r0) * (1 - v) ** 0.7))
+    star = "".join(f'<circle cx="{num(x)}" cy="{num(y)}" r="{num(r)}"/>' for x, y, r in dots)
+    return f'<g fill="{ACCENT}">{star}</g>{small_stragglers()}'
+
+
+def small_stragglers() -> str:
+    flying = "".join(f'<circle cx="{num(x)}" cy="{num(y)}" r="{num(r)}" opacity="{num(o)}"/>'
+                     for x, y, r, o in SMALL_STRAGGLERS)
+    return f'<g fill="{GREY}">{flying}</g>'
+
+
+def terminal() -> list[tuple[str, str]]:
+    """(star, stragglers) of each row of the terminal's mark, a space where there is nothing: ● in the middle, • around
+    it, · at the outline. They stand in every second cell, the rows shifted against each other: a character is twice as
+    high as it is wide, so this spaces them evenly."""
+    rows, p, middle, big = TERMINAL
+    mid, star, flying = rows // 2, {}, {}
+    for row in range(rows):
+        for col in range(row % 2, 2 * rows - 1, 2):
+            depth = 1 - (abs(col - 2 * mid) / rows) ** p - (abs(row - mid) * 2 / rows) ** p
+            if depth >= 0:
+                star[row, col] = "●" if depth >= big else "•" if depth >= middle else "·"
+    for x, y, r, _ in STRAGGLERS:
+        row, col = int(y * rows / SIZE), round((x - SIZE / 2) * 2 * rows / SIZE) + 2 * mid
+        if not any((row, col + d) in star or (row, col + d) in flying for d in (-1, 0, 1)):   # no room for it
+            flying[row, col] = "•" if r > 1 else "·"
+    return [tuple("".join(layer.get((row, col), " ") for col in range(2 * rows - 1)) for layer in (star, flying))
+            for row in range(rows)]
 
 
 def turned(vx: float, vy: float, a: float) -> tuple[float, float]:
@@ -188,16 +243,30 @@ def svg(width: float, body: str) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--font", type=Path, required=True, help="JetBrains Mono Bold: .ttf, .otf, .woff or .woff2")
-    ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[1] / "docs" / "assets")
+    root = Path(__file__).resolve().parents[1]
+    ap.add_argument("--font", type=Path, help="JetBrains Mono Bold: .ttf, .otf, .woff or .woff2 (none: no wordmark)")
+    ap.add_argument("--out", type=Path, default=root / "docs" / "assets")
+    ap.add_argument("--ui", type=Path, default=root / "src" / "dreamteam" / "static")
+    ap.add_argument("--terminal", action="store_true", help="only print the terminal's star, as theme.LOGO holds it")
     args = ap.parse_args()
+    if args.terminal:
+        sys.stdout.reconfigure(encoding="utf-8")
+        for layers in terminal():
+            print(f"    {layers!r},")
+        return
     args.out.mkdir(parents=True, exist_ok=True)
 
-    d, w = wordmark(args.font)
+    favicon = f'<path d="{FAVICON_STAR}" fill="{ACCENT}"/>{small_stragglers()}'
+    for name, body in (("logo", small_body()), ("logo-animated", animated_mark_body()), ("favicon", favicon)):
+        (args.ui / f"{name}.svg").write_text(svg(SIZE, body), encoding="utf-8")
+    print(f"wrote logo.svg, logo-animated.svg, favicon.svg to {args.ui}")
+    d, w = wordmark(args.font) if args.font else ("", 0.0)
     written = []
     for suffix, mark in (("", mark_body()), ("-animated", animated_mark_body())):
         (args.out / f"logo-mark{suffix}.svg").write_text(svg(SIZE, mark), encoding="utf-8")
         written.append(f"logo-mark{suffix}.svg")
+        if not args.font:
+            continue
         for theme, color in (("light", TEXT_ON_LIGHT), ("dark", TEXT_ON_DARK)):
             text = f'<path transform="translate({num(SIZE + GAP)} {num((SIZE - CAP) / 2)})" d="{d}" fill="{color}"/>'
             (args.out / f"logo-{theme}{suffix}.svg").write_text(svg(SIZE + GAP + w + 1, mark + text), encoding="utf-8")

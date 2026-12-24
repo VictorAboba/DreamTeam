@@ -76,7 +76,7 @@ a.sc-title:hover { color: var(--accent); }
 .empty-state { text-align: center; padding: 64px 20px; background: var(--panel); border: 1px dashed var(--border-strong); border-radius: 16px; }
 .empty-state h2 { margin: 18px 0 6px; font-weight: 650; letter-spacing: -.01em; }
 .empty-state p { margin: 0 auto 20px; max-width: 520px; }
-.logo.big { font-size: 64px; }
+.logo.big { width: 104px; height: 104px; margin: 0 auto; }
 
 /* settings */
 .settings-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; align-items: start; }

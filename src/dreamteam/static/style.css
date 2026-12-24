@@ -124,17 +124,8 @@ code { font-family: var(--mono); font-size: .92em; }
 .topbar { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 18px; background: var(--bg); border-bottom: 1px solid var(--border); }
 .brand { display: flex; align-items: center; gap: 11px; min-width: 0; flex: none; }
 .brand-text { min-width: 0; line-height: 1.25; }
-/* the mark: three linked nodes, one of them lit */
-.logo { position: relative; font-size: 24px; width: 1em; height: 1em; display: inline-block; flex: none; }
-.logo::before {
-  content: ""; position: absolute; inset: 0; background: var(--border-strong);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 4.6 4.4 18h15.2z' fill='none' stroke='%23000' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 4.6 4.4 18h15.2z' fill='none' stroke='%23000' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-.logo i { position: absolute; width: .32em; height: .32em; border-radius: 50%; background: var(--muted); }
-.logo i:nth-child(1) { left: .34em; top: .03em; background: var(--accent-fill); box-shadow: 0 0 .35em rgba(217, 119, 87, .55); }
-.logo i:nth-child(2) { left: .02em; top: .6em; }
-.logo i:nth-child(3) { left: .66em; top: .6em; }
+/* the mark: a star assembled by a swarm of dots (scripts/logo.py) */
+.logo { display: block; width: 30px; height: 30px; flex: none; }
 .brand-name { font-family: var(--mono); font-weight: 700; font-size: 13.5px; letter-spacing: .02em; }
 .swarm-name { color: var(--muted); font-size: 12px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .goal {
