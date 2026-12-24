@@ -3,10 +3,10 @@
     uv run --with playwright --with imageio-ffmpeg python scripts/demo_gif.py                 # the task board
     uv run --with playwright --with imageio-ffmpeg python scripts/demo_gif.py --mode thread   # the feed and the vote
 
-The agents run on a scripted model (dreamteam.llm.scripted.ScriptedLLM): every board action, message and file is
-real and goes through the same tools a live model calls, but what the agents decide is written below (Scenario, Discussion),
-with pauses so the eye can follow. No API key is needed and every run looks the same. Everything happens in a
-throwaway home folder; nothing from your own ~/DreamTeam is read or shown.
+The agents run on a scripted model (dreamteam.llm.scripted.ScriptedLLM): every board action, message and file is real
+and goes through the same tools a live model calls, but what the agents decide is written below (Scenario,
+Discussion), with pauses so the eye can follow. No API key is needed and every run looks the same. Everything happens
+in a throwaway home folder; nothing from your own ~/DreamTeam is read or shown.
 
 The browser is Playwright's Chromium (`playwright install chromium` once), or Edge/Chrome with --channel. The GIF
 is encoded by the ffmpeg that imageio-ffmpeg ships. Output: docs/assets/demo.gif, demo-thread.gif (--out)."""
@@ -368,7 +368,8 @@ class Discussion:
                 await asyncio.sleep(pause * self.pace)
                 self.acting = name
                 calls = action(swarm)
-                print(f"{time.monotonic() - self.t0:5.1f}s  {name}: {', '.join(tool for tool, _ in calls)}", flush=True)
+                what = ", ".join(tool for tool, _ in calls)
+                print(f"{time.monotonic() - self.t0:5.1f}s  {name}: {what}", flush=True)
                 return {"tool_calls": [{"name": tool, "arguments": arguments} for tool, arguments in calls]}
             await asyncio.sleep(0.05)
         return call("wait", reason="the vote is decided")
@@ -539,7 +540,8 @@ def main() -> None:
     ap.add_argument("--fps", type=int, default=12)
     ap.add_argument("--colors", type=int, default=128)
     ap.add_argument("--lead", type=float, default=0.8, help="seconds of the empty board before the goal is typed")
-    ap.add_argument("--pace", type=float, help="multiplies the agents' pauses: below 1 is faster (default: 0.75 for the "
+    ap.add_argument("--pace", type=float,
+                    help="multiplies the agents' pauses: below 1 is faster (default: 0.75 for the "
                     "board, 1 for the thread, which has more to read)")
     ap.add_argument("--tail", type=float, default=2.8, help="seconds the finished task stays open at the end")
     ap.add_argument("--timeout", type=float, default=90, help="give up when the goal is not done after this long")
