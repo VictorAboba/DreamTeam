@@ -1191,11 +1191,16 @@ def test_a_name_below_a_large_root_is_taken_as_listed_without_keeping_the_listin
         head, tail = os.path.split(os.fspath(path))
         return lstat(os.path.join(head, "acme") if tail == "alias" else path, *args, **kwargs)
 
-    def cost(call: Any) -> int:   # (the most memory taken above what was taken before the call)
-        tracemalloc.reset_peak()
-        before = tracemalloc.get_traced_memory()[0]
-        call()
-        return tracemalloc.get_traced_memory()[1] - before
+    def cost(call: Any) -> int:
+        """The most memory taken above what was taken before the call, the least of three calls: pathlib interns the
+        names, and one of them can make Python grow its table of interned strings, megabytes in one step."""
+        took = []
+        for _ in range(3):
+            tracemalloc.reset_peak()
+            before = tracemalloc.get_traced_memory()[0]
+            call()
+            took.append(tracemalloc.get_traced_memory()[1] - before)
+        return min(took)
 
     tracemalloc.start()
     try:
