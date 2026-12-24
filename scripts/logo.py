@@ -10,7 +10,7 @@ Without --font only the files with no wordmark are written. All of them:
 
 - src/dreamteam/static/, the web interface: logo.svg (the header: the same star of fewer, larger dots, readable at
   30 px), logo-animated.svg (a copy of logo-mark-animated.svg, on the empty sessions page) and favicon.svg (a solid
-  star with two dots, for 16 px). The terminal interface has its own star of braille dots, printed by --braille and
+  star with two dots, for 16 px). The terminal interface has its own star of characters, printed by --terminal and
   kept in src/dreamteam/tui/theme.py (LOGO).
 - docs/assets/, the README: the files below.
 
@@ -58,9 +58,7 @@ STRAGGLERS = [
 SMALL = (2.6, (1.2, 3.0), 0.95, 0.62)
 SMALL_STRAGGLERS = [(50.0, 14.0, 3.6, 1.0), (59.0, 6.0, 2.6, .7), (14.0, 50.0, 3.2, .85)]
 FAVICON_STAR = "M32 2C34 22 42 30 62 32 42 34 34 42 32 62 30 42 22 34 2 32 22 30 30 22 32 2Z"
-# the terminal's star: rows of characters (2 x 4 dots each), the radius from which a dot takes two braille dots and four,
-# and the one from which its cell is bright
-BRAILLE = (7, 0.95, 1.25, 0.85)
+TERMINAL = (9, 1.5, 2.0)     # the terminal's star: rows of characters, and how far from the centre ● and • reach
 
 WORD = "DreamTeam"
 CAP = 24.0                   # cap height of the wordmark, in the mark's units
@@ -119,31 +117,30 @@ def small_stragglers() -> str:
     return f'<g fill="{GREY}">{flying}</g>'
 
 
-def braille() -> list[tuple[str, str, str]]:
-    """(centre, rays, stragglers) of each row of the terminal's mark: braille characters, a space where a layer has
-    nothing. The dots are those of the logo, each in the place nearest to its own. Braille has one size of dot, so a
-    larger dot of the logo takes two or four of them, and the cells with only small ones go to the dimmer rays."""
-    rows, two, four, bright = BRAILLE
-    scale, star = rows * 4 / SIZE, {}
-    for x, y, r in swarm_dots():
-        dx, dy = (0.5 if r >= two else 0.0), (0.5 if r >= four else 0.0)
-        for px, py in {(int(x * scale + a), int(y * scale + b)) for a in (-dx, dx) for b in (-dy, dy)}:
-            star[px, py] = max(r, star.get((px, py), 0))
-    flying = {(int(x * scale), int(y * scale)): 0.0 for x, y, _, _ in STRAGGLERS}
-    cols = max(x for x, _ in [*star, *flying]) // 2 + 1
-    bits = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
-    res = []
+def terminal() -> list[tuple[str, str]]:
+    """(star, stragglers) of each row of the terminal's mark, a space where there is nothing. The dots are those of the
+    logo in braille, each in the place nearest to its own. Braille has one size of dot, so the larger ones of the middle
+    are characters: ● around the centre, • next to them, in every second cell, the braille dots between them."""
+    rows, big, middle = TERMINAL
+    scale, bits = rows * 4 / SIZE, ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
+
+    def cells(dots) -> dict[tuple[int, int], str]:
+        codes: dict[tuple[int, int], int] = {}
+        for dot in dots:
+            x, y = int(dot[0] * scale), int(dot[1] * scale)
+            codes[y // 4, x // 2] = codes.get((y // 4, x // 2), 0) | bits[y % 4][x % 2]
+        return {cell: chr(0x2800 + code) for cell, code in codes.items()}
+
+    star, flying = cells(swarm_dots()), cells(STRAGGLERS)
+    row0, col0 = round(STAR[1] * scale / 4 - 0.5), round(STAR[0] * scale / 2 - 0.5)
     for row in range(rows):
-        layers = [[" "] * cols for _ in range(3)]
-        for col in range(cols):
-            cell = {(i, j): (col * 2 + i, row * 4 + j) for i in range(2) for j in range(4)}
-            dots = star if any(at in star for at in cell.values()) else flying
-            on = {ij: dots[at] for ij, at in cell.items() if at in dots}
-            if on:
-                layer = 2 if dots is flying else 0 if max(on.values()) >= bright else 1
-                layers[layer][col] = chr(0x2800 + sum(bits[j][i] for i, j in on))
-        res.append(tuple("".join(layer) for layer in layers))
-    return res
+        for col in range(2 * rows):
+            far = abs(row - row0) + abs(col - col0) / 2   # in rows: a character is twice as high as it is wide
+            if far <= middle and (row - row0 + col - col0) % 2 == 0:
+                star[row, col] = "●" if far <= big else "•"
+    cols = range(min(c for _, c in [*star, *flying]), max(c for _, c in [*star, *flying]) + 1)
+    return [("".join(star.get((row, c), " ") for c in cols),
+             "".join(" " if (row, c) in star else flying.get((row, c), " ") for c in cols)) for row in range(rows)]
 
 
 def turned(vx: float, vy: float, a: float) -> tuple[float, float]:
@@ -256,11 +253,11 @@ def main() -> None:
     ap.add_argument("--font", type=Path, help="JetBrains Mono Bold: .ttf, .otf, .woff or .woff2 (none: no wordmark)")
     ap.add_argument("--out", type=Path, default=root / "docs" / "assets")
     ap.add_argument("--ui", type=Path, default=root / "src" / "dreamteam" / "static")
-    ap.add_argument("--braille", action="store_true", help="only print the terminal's star, as theme.LOGO holds it")
+    ap.add_argument("--terminal", action="store_true", help="only print the terminal's star, as theme.LOGO holds it")
     args = ap.parse_args()
-    if args.braille:
+    if args.terminal:
         sys.stdout.reconfigure(encoding="utf-8")
-        for layers in braille():
+        for layers in terminal():
             print(f"    {layers!r},")
         return
     args.out.mkdir(parents=True, exist_ok=True)

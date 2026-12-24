@@ -1663,25 +1663,25 @@ def test_welcome_tips_help_shortcuts():
                                session=SESSIONS[0]))
     lines = out.split("\n")
     assert lines[0].startswith("╭") and lines[-1].startswith("╰")
-    # the logo on the left, the text beside it
+    # the logo on the left, the text beside its middle
     logo = ["".join(max(cell) for cell in zip(*layers)) for layers in theme.LOGO]   # max: a space is the lowest
     assert all(sum(c != " " for c in cell) <= 1 for layers in theme.LOGO for cell in zip(*layers, strict=True))
     assert [line[2:2 + len(row)] for line, row in zip(lines[1:], logo)] == logo and len(lines) == len(logo) + 2
-    assert re.search(r" {2}Добро пожаловать в DreamTeam!  v0\.1\.0 +│$", lines[1]) and "✻" not in out
-    spans = {str(span.style) for span in render._logo().spans}
-    assert spans == {theme.ACCENT, f"dim {theme.ACCENT}", theme.LOGO_STRAY}
+    title = next(i for i, line in enumerate(lines) if "Добро пожаловать в DreamTeam!  v0.1.0" in line)
+    assert title == 2 and "✻" not in out
+    assert {str(span.style) for span in render._logo().spans} == {theme.ACCENT, theme.LOGO_STRAY}
     # at the narrowest width with a logo the text beside it does not wrap (the TUI prints one column narrower)
     for lang in ("ru", "en"):
         out80 = plain(render.welcome(ctx(lang=lang, width=theme.LOGO_MIN_WIDTH), version="0.1.0", home="/h",
                                      web_url=None, session=SESSIONS[0]), theme.LOGO_MIN_WIDTH - 1)
         assert len(out80.split("\n")) == len(logo) + 2
-    assert "/help — справка · /sessions — сессии · ? — горячие клавиши" in lines[3]
+    assert "/help — справка · /sessions — сессии · ? — горячие клавиши" in lines[title + 2]
     assert "home: C:/me/DreamTeam" in out and "web:  http://127.0.0.1:8765" in out
     assert "сессия: Калькулятор (001-calc) · работает" in out
     out = plain(render.welcome(ctx(lang="en"), version="1", home="/h", web_url=None, session=None))
     assert "Welcome to DreamTeam!" in out and "web:  off" in out and "session:" not in out
     # a narrow terminal and one without Unicode get no logo
-    for c in (ctx(lang="en", width=79), ctx(lang="en", unicode=False)):
+    for c in (ctx(lang="en", width=theme.LOGO_MIN_WIDTH - 1), ctx(lang="en", unicode=False)):
         out = plain(render.welcome(c, version="1", home="/h", web_url=None, session=None))
         assert "Welcome to DreamTeam!" in out and not re.search("[\u2800-\u28ff]", out)
         assert ("✻ " if c.unicode else "* ") + "Welcome" in out

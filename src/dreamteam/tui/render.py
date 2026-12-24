@@ -278,15 +278,13 @@ def _join(ctx: RenderContext, parts: Iterable[Text | str | None], style: str = "
 
 # ---- welcome & tips -------------------------------------------------------------------------------
 def _logo() -> Text:
-    """The star of theme.LOGO: a bright centre, dimmer rays, and the dots still flying in grey."""
-    styles = (theme.ACCENT, f"dim {theme.ACCENT}", theme.LOGO_STRAY)
+    """The star of theme.LOGO: its dots in the accent, the ones still flying in grey."""
     out = Text(no_wrap=True)
     for i, layers in enumerate(theme.LOGO):
         if i:
             out.append("\n")
-        for cell in zip(*layers):
-            char, style = next(((c, s) for c, s in zip(cell, styles) if c != " "), (" ", ""))
-            out.append(char, style=style)
+        for star, stray in zip(*layers):
+            out.append(star if stray == " " else stray, style=theme.ACCENT if stray == " " else theme.LOGO_STRAY)
     return out
 
 
@@ -314,7 +312,7 @@ def welcome(ctx: RenderContext, *, version: str, home: str, web_url: str | None,
     if logo:
         body = Table.grid(padding=(0, 2, 0, 0))
         body.add_column(no_wrap=True)
-        body.add_column()
+        body.add_column(vertical="middle")
         body.add_row(_logo(), Group(*rows))
     return _out(ctx, Panel(body, box=_box(ctx), border_style=theme.ACCENT, padding=(0, 1), expand=False))
 
