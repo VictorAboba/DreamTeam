@@ -6,7 +6,8 @@ Open the **"Traces"** tab on the session board, or press "Traces" in an agent's 
 
 * On the left is the list of agent wake-ups, with filters by agent and status (`running`, `done`, `error`, `step_limit`,
   `refusal`, `paused`, `stopped`, `interrupted`, "Errors only").
-* On the right is the trace summary: steps, LLM calls, tools, errors, tokens (in/out/cache), cost and related tasks.
+* On the right is the trace summary: steps, LLM calls, tools, errors, tokens (in/out/cache), cost and related tasks (a
+  [thread session](thread-mode.md) has no tasks).
   Below it is a waterfall of the steps on a timeline.
 * Click a step to expand it.
   * An LLM call shows the model, the stop reason, tokens, cost, thinking, the reply and the tool calls. The

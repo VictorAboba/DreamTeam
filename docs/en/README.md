@@ -4,12 +4,14 @@
 
 Getting started:
 
-- [Install and quick start](getting-started.md): installing, updating to 0.2.0, the first session, every
+- [Install and quick start](getting-started.md): installing, updating, the first session, every
   `dreamteam` command, a start that hangs on Windows
 - [Features](features.md): everything DreamTeam does, in one table
 
 Working with the swarm:
 
+- [Thread mode](thread-mode.md): a feed of posts and a vote instead of a task board: when to choose it, how to start,
+  how the goal is decided
 - [Terminal UI and console](terminal.md): slash commands, keys, headless mode (`dreamteam -p`)
 - [Session folder and an existing project](projects.md): pointing the swarm at your own repository (`/cd`,
   `--workspace`), working on a copy of files (`--copy-from`)

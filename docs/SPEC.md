@@ -5473,8 +5473,9 @@ settings; ValueError when they are invalid):
   README.md / README.ru.md (updating), docs/TUI.md and docs/en|ru/transfer.md, and the release note of the
   version, say to finish or export the sessions before updating, that this version lists them but does not open
   them, and that there is no conversion; 0.1.0 has no `dreamteam export` either, so they name the route of updating
-  and then exporting with this version (which exports them with a warning, §20.2). The README's short "Updating to 0.2.0" / «Обновление до 0.2.0» (under
-  Install) links to the full section of that name in docs/en|ru/getting-started.md (also linked from the docs
+  and then exporting with this version (which exports them with a warning, §20.2). The README's short
+  "Updating" / «Обновление» (under Install) links to the full "Updating from 0.1.x" / «Обновление с 0.1.x» in
+  docs/en|ru/getting-started.md (also linked from the docs
   index, features.md's "Sessions" row, terminal.md and transfer.md); they say "sessions in which agents already
   worked (almost every session of 0.1.x)", never every session of 0.1.x, since one in which no LLM member ran opens
   as usual. To open one again the docs name DreamTeam 0.1.1, not "that version" as the hub's message does: 0.1.0 has

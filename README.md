@@ -35,6 +35,10 @@ dreamteam "Build a snake game in Python with tests"
   them consistent and writes the result from a draft the board assembles from the directions' results. By default
   another member, where possible one who worked on none of its directions, then checks it as a whole
   ([more](docs/en/features.md)).
+- **Two ways to work.** Besides the task board there is a thread mode with no set structure: the agents post to a
+  shared feed, discuss, like and dislike, and the goal is reached when they vote for it, by majority or only when
+  everyone agrees. It suits research and open questions
+  ([more](docs/en/thread-mode.md)).
 - **It asks before it builds.** In clarify mode the planner asks you about the goal's open points in one message
   before it creates any task, while the other agents wait without spending tokens; an agent whose question decides
   how the whole team goes on can pause the swarm until you answer, and your answer reaches every member.
@@ -57,7 +61,7 @@ dreamteam "Build a snake game in Python with tests"
 | | |
 |---|---|
 | **Terminal UI** | `dreamteam` opens a Claude Code–style terminal UI: a feed of agents' actions (`⏺ Anna Smirnova · task_claim(task_id=3)`), slash commands, `@mentions`, `esc` to pause. `dreamteam -p "goal"` runs headless for scripts and CI with `text`, `json` or `stream-json` output. |
-| **Web board** | `http://127.0.0.1:8765` — sessions page, settings, and per session a live kanban with drag-and-drop, subtasks in their parent's stack, task threads, chat with any agent, its live activity, files, MCP servers, triggers, background jobs and traces. Light/dark, English/Russian. |
+| **Web board** | `http://127.0.0.1:8765` — sessions page, settings, and per session a live kanban with drag-and-drop, subtasks in their parent's stack, task threads, chat with any agent, its live activity, files, MCP servers, triggers, background jobs and traces; a thread session shows its feed of posts instead of the kanban. Light/dark, English/Russian. |
 | **MCP** | `/mcp` over HTTP or `dreamteam mcp` over stdio: session management plus every board, message and trace tool. |
 | **HTTP API** | `/api/v1` with a token of its own, the HTTP form of `dreamteam -p` for a site or any program: upload files (or name a folder you allowed), start a session with a goal, follow its events, answer the agents and take the result and the files. Stable within v1 — see [HTTP API](docs/en/http-api.md). |
 | **REST + WebSocket** | Everything the board does, for your own tooling; these routes may change between releases. |
@@ -74,18 +78,16 @@ This puts the `dreamteam` command on your PATH (run `uv tool update-shell` if it
 clone the repository and run `uv tool install --editable .` instead — see [CONTRIBUTING.md](CONTRIBUTING.md)
 and [Install and quick start](docs/en/getting-started.md).
 
-### Updating to 0.2.0
+### Updating
 
 ```bash
 uv tool upgrade dreamteam
 ```
 
-Before you update, finish or export the sessions in which agents already worked (almost every session of 0.1.x):
-0.2.0 lists them, marked "earlier version", but does not open them, and there is no conversion. 0.1.0 has no
-`dreamteam export`: there, finish them, or update and then export them with 0.2.0, which exports them with a
-warning. A session in which no agent has run yet opens as usual. To open a session of an earlier version again,
-import its export into a separate home with DreamTeam 0.1.1. The `main` session of an old project cannot be exported: finish its work first. Details:
-[Updating to 0.2.0](docs/en/getting-started.md#updating-to-020).
+Sessions of 0.2.0 and newer open as before. **From 0.1.x**, first finish or export the sessions in which agents already
+worked (almost every session of 0.1.x): newer versions list them, marked "earlier version", but do not open them, and
+there is no conversion. What to do with them, step by step:
+[Updating from 0.1.x](docs/en/getting-started.md#updating-from-01x).
 
 ## Quick start
 
@@ -104,6 +106,13 @@ dreamteam serve                             # web board only
    the goal before the swarm plans.
 3. Watch the swarm plan and work; write to any agent with `@Name`, review tasks it hands you with
    `/approve 3` or `/reject 3 what to fix`. All commands and keys: [Terminal UI and console](docs/en/terminal.md).
+
+To let the agents work in a [thread](docs/en/thread-mode.md) instead of a task board, choose "Work mode: Thread" in
+the new-session dialog or start with `--mode thread`:
+
+```bash
+dreamteam --mode thread "Find out why the nightly import is slow and what to do about it"
+```
 
 Agent prompts are in English or Russian: set `language = "en"` under `[swarm]` in `~/DreamTeam/dreamteam.toml`
 or in the new-session dialog.
@@ -154,8 +163,9 @@ dreamteam import E:/dreamteam      # on the other computer: shows the plan, asks
 API keys and MCP `env` values stay on the first computer, and the export is checked for that computer's secrets
 before it is finished. Import adds what is new and rewrites what changed; nothing the export does not carry is
 deleted, and a session rewritten in full keeps its previous copy. Imported sessions never start by themselves.
-Both computers need DreamTeam 0.1.1 or newer. A session in which agents of 0.1.x worked is exported by 0.2.0 too,
-but only DreamTeam 0.1.1 imports and opens it. Details: [Moving to another computer and backups](docs/en/transfer.md).
+Both computers need DreamTeam 0.1.1 or newer. A session in which agents of 0.1.x worked is exported by newer versions
+too, but only DreamTeam 0.1.1 imports and opens it. Details: [Moving to another computer and
+backups](docs/en/transfer.md).
 
 ## Configuration
 
@@ -200,6 +210,7 @@ The full guide is in [docs/en](docs/en/README.md):
 
 - [Install and quick start](docs/en/getting-started.md) — every `dreamteam` command
 - [Features](docs/en/features.md) — everything DreamTeam does, in one table
+- [Thread mode](docs/en/thread-mode.md) — a feed and a vote instead of a task board
 - [Terminal UI and console](docs/en/terminal.md) · [Session folder and an existing project](docs/en/projects.md) ·
   [Connecting Claude Code](docs/en/claude-code.md) · [HTTP API](docs/en/http-api.md) · [Skills](docs/en/skills.md) ·
   [Agent traces](docs/en/traces.md)
