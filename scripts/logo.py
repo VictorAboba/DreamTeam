@@ -58,7 +58,9 @@ STRAGGLERS = [
 SMALL = (2.6, (1.2, 3.0), 0.95, 0.62)
 SMALL_STRAGGLERS = [(50.0, 14.0, 3.6, 1.0), (59.0, 6.0, 2.6, .7), (14.0, 50.0, 3.2, .85)]
 FAVICON_STAR = "M32 2C34 22 42 30 62 32 42 34 34 42 32 62 30 42 22 34 2 32 22 30 30 22 32 2Z"
-BRAILLE = (12, 6)            # the terminal's star: columns and rows of characters, 2 x 4 dots each
+# the terminal's star: rows of characters (2 x 4 dots each), the radius from which a dot takes two braille dots and four,
+# and the one from which its cell is bright
+BRAILLE = (7, 0.95, 1.25, 0.85)
 
 WORD = "DreamTeam"
 CAP = 24.0                   # cap height of the wordmark, in the mark's units
@@ -117,21 +119,31 @@ def small_stragglers() -> str:
     return f'<g fill="{GREY}">{flying}</g>'
 
 
-def braille() -> list[tuple[str, str]]:
-    """(star, stragglers) of each row of the terminal's mark: braille characters, a space where a cell has no dot."""
-    cols, rows = BRAILLE
-    c, scale = (rows * 4 - 1) / 2, rows * 4 / 2 / STAR_R
-    star = {(x, y) for x in range(cols * 2) for y in range(rows * 4)
-            if (abs(x - c) / (rows * 2)) ** 0.6 + (abs(y - c) / (rows * 2)) ** 0.6 <= 1}
-    flying = {(round(c + (x - STAR[0]) * scale), round(c + (y - STAR[1]) * scale)) for x, y, _, _ in STRAGGLERS}
+def braille() -> list[tuple[str, str, str]]:
+    """(centre, rays, stragglers) of each row of the terminal's mark: braille characters, a space where a layer has
+    nothing. The dots are those of the logo, each in the place nearest to its own. Braille has one size of dot, so a
+    larger dot of the logo takes two or four of them, and the cells with only small ones go to the dimmer rays."""
+    rows, two, four, bright = BRAILLE
+    scale, star = rows * 4 / SIZE, {}
+    for x, y, r in swarm_dots():
+        dx, dy = (0.5 if r >= two else 0.0), (0.5 if r >= four else 0.0)
+        for px, py in {(int(x * scale + a), int(y * scale + b)) for a in (-dx, dx) for b in (-dy, dy)}:
+            star[px, py] = max(r, star.get((px, py), 0))
+    flying = {(int(x * scale), int(y * scale)): 0.0 for x, y, _, _ in STRAGGLERS}
+    cols = max(x for x, _ in [*star, *flying]) // 2 + 1
     bits = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
-
-    def line(dots: set, row: int) -> str:
-        cells = (sum(bits[j][i] for j in range(4) for i in range(2) if (col * 2 + i, row * 4 + j) in dots)
-                 for col in range(cols))
-        return "".join(chr(0x2800 + cell) if cell else " " for cell in cells)
-
-    return [(line(star, row), line(flying, row)) for row in range(rows)]
+    res = []
+    for row in range(rows):
+        layers = [[" "] * cols for _ in range(3)]
+        for col in range(cols):
+            cell = {(i, j): (col * 2 + i, row * 4 + j) for i in range(2) for j in range(4)}
+            dots = star if any(at in star for at in cell.values()) else flying
+            on = {ij: dots[at] for ij, at in cell.items() if at in dots}
+            if on:
+                layer = 2 if dots is flying else 0 if max(on.values()) >= bright else 1
+                layers[layer][col] = chr(0x2800 + sum(bits[j][i] for i, j in on))
+        res.append(tuple("".join(layer) for layer in layers))
+    return res
 
 
 def turned(vx: float, vy: float, a: float) -> tuple[float, float]:
@@ -248,8 +260,8 @@ def main() -> None:
     args = ap.parse_args()
     if args.braille:
         sys.stdout.reconfigure(encoding="utf-8")
-        for pair in braille():
-            print(f"    {pair!r},")
+        for layers in braille():
+            print(f"    {layers!r},")
         return
     args.out.mkdir(parents=True, exist_ok=True)
 

@@ -1664,8 +1664,17 @@ def test_welcome_tips_help_shortcuts():
     lines = out.split("\n")
     assert lines[0].startswith("╭") and lines[-1].startswith("╰")
     # the logo on the left, the text beside it
-    assert re.search(r"^│ {6}⢀⡀ {3}⠠⠄ {2}Добро пожаловать в DreamTeam!  v0\.1\.0 +│$", lines[1])
-    assert "✻" not in out and "⣿⣿⣿⣿" in lines[3] and "⣿⣿⣿⣿" in lines[4]
+    logo = ["".join(max(cell) for cell in zip(*layers)) for layers in theme.LOGO]   # max: a space is the lowest
+    assert all(sum(c != " " for c in cell) <= 1 for layers in theme.LOGO for cell in zip(*layers, strict=True))
+    assert [line[2:2 + len(row)] for line, row in zip(lines[1:], logo)] == logo and len(lines) == len(logo) + 2
+    assert re.search(r" {2}Добро пожаловать в DreamTeam!  v0\.1\.0 +│$", lines[1]) and "✻" not in out
+    spans = {str(span.style) for span in render._logo().spans}
+    assert spans == {theme.ACCENT, f"dim {theme.ACCENT}", theme.LOGO_STRAY}
+    # at the narrowest width with a logo the text beside it does not wrap (the TUI prints one column narrower)
+    for lang in ("ru", "en"):
+        out80 = plain(render.welcome(ctx(lang=lang, width=theme.LOGO_MIN_WIDTH), version="0.1.0", home="/h",
+                                     web_url=None, session=SESSIONS[0]), theme.LOGO_MIN_WIDTH - 1)
+        assert len(out80.split("\n")) == len(logo) + 2
     assert "/help — справка · /sessions — сессии · ? — горячие клавиши" in lines[3]
     assert "home: C:/me/DreamTeam" in out and "web:  http://127.0.0.1:8765" in out
     assert "сессия: Калькулятор (001-calc) · работает" in out

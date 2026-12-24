@@ -458,7 +458,8 @@ def welcome(ctx, *, version: str, home: str, web_url: str | None, session: dict 
     # "/help — справка · /sessions — сессии · ? — горячие клавиши", blank line,
     # "home: …", "web:  …" (dim). A session line if attached. On a terminal of at least theme.LOGO_MIN_WIDTH (80)
     # columns with Unicode the logo stands on the left in place of the "✻": theme.LOGO, a star of braille dots in the
-    # accent with a few grey ones flying in, made by `scripts/logo.py --braille`.
+    # accent (a dense bright centre, sparse dim rays) with a few grey ones flying in, made by
+    # `scripts/logo.py --braille`.
 def tips(ctx, has_sessions: bool) -> RenderableType      # "Советы для начала:" numbered list (4 items)
 def event(ctx, ev: dict) -> RenderableType | None        # every bus event type from SPEC §9 + trace.* (-> None)
 def user_echo(ctx, text: str, to: str | None) -> RenderableType

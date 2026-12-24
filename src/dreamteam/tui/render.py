@@ -278,13 +278,15 @@ def _join(ctx: RenderContext, parts: Iterable[Text | str | None], style: str = "
 
 # ---- welcome & tips -------------------------------------------------------------------------------
 def _logo() -> Text:
-    """The star of theme.LOGO: its dots in the accent, the ones still flying in grey."""
+    """The star of theme.LOGO: a bright centre, dimmer rays, and the dots still flying in grey."""
+    styles = (theme.ACCENT, f"dim {theme.ACCENT}", theme.LOGO_STRAY)
     out = Text(no_wrap=True)
-    for i, (star, stray) in enumerate(theme.LOGO):
+    for i, layers in enumerate(theme.LOGO):
         if i:
             out.append("\n")
-        for a, b in zip(star, stray):
-            out.append(a if b == " " else b, style=theme.ACCENT if b == " " else theme.LOGO_STRAY)
+        for cell in zip(*layers):
+            char, style = next(((c, s) for c, s in zip(cell, styles) if c != " "), (" ", ""))
+            out.append(char, style=style)
     return out
 
 

@@ -24,15 +24,16 @@ USER = ACCENT             # the user's own name
 USER_ECHO = "#e4e4e4 on #3a3a3a"   # "> text" echo of a sent message: light text on a dark chip (both themes)
 CODE_THEME = "ansi_dark"  # pygments-free ANSI theme: follows the terminal palette, works on light and dark
 
-# The logo in the welcome box, printed by `scripts/logo.py --braille`: for each row the star (ACCENT) and the dots
-# still on their way (LOGO_STRAY), in cells of their own
-LOGO: tuple[tuple[str, str], ...] = (
-    ('     ⢀⡀     ', '          ⠠⠄'),
-    ('    ⢀⣾⣷⡀    ', '        ⠐⠈  '),
-    (' ⢀⣠⣴⣿⣿⣿⣿⣦⣄⡀ ', '            '),
-    (' ⠈⠙⠻⣿⣿⣿⣿⠟⠋⠁ ', '            '),
-    ('    ⠈⢿⡿⠁    ', '  ⢀         '),
-    ('     ⠈⠁     ', ' ⠂⠁         '),
+# The logo in the welcome box, printed by `scripts/logo.py --braille`: for each row the star's dense centre (ACCENT),
+# its rays (ACCENT, dim) and the dots still on their way (LOGO_STRAY), in cells of their own
+LOGO: tuple[tuple[str, str, str], ...] = (
+    ('              ', '      ⠠       ', '            ⡠⠠'),
+    ('              ', '      ⣨       ', '          ⡀⠂  '),
+    ('      ⣮⣝      ', '     ⣰  ⢄     ', '              '),
+    ('     ⣶⣽⣟⡧     ', '  ⠔⡦⣪    ⣕⢄⠄  ', '              '),
+    ('     ⢫⢟⠽      ', '    ⠉   ⠚⠁    ', '              '),
+    ('              ', '      ⡡⡊      ', '   ⠄          '),
+    ('              ', '      ⠈       ', ' ⠐⠁           '),
 )
 LOGO_MIN_WIDTH = 80       # a narrower terminal gets the welcome box without the logo
 
