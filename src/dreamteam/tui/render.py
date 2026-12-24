@@ -277,10 +277,21 @@ def _join(ctx: RenderContext, parts: Iterable[Text | str | None], style: str = "
 
 
 # ---- welcome & tips -------------------------------------------------------------------------------
+def _logo() -> Text:
+    """The star of theme.LOGO: its dots in the accent, the ones still flying in grey."""
+    out = Text(no_wrap=True)
+    for i, layers in enumerate(theme.LOGO):
+        if i:
+            out.append("\n")
+        for star, stray in zip(*layers):
+            out.append(star if stray == " " else stray, style=theme.ACCENT if stray == " " else theme.LOGO_STRAY)
+    return out
+
+
 def welcome(ctx: RenderContext, *, version: str, home: str, web_url: str | None,
             session: dict | None) -> RenderableType:
-    s = ctx.sym
-    title = Text(f"{s['spark']} ", style=theme.ACCENT)
+    logo = ctx.unicode and ctx.width >= theme.LOGO_MIN_WIDTH
+    title = Text("" if logo else f"{ctx.sym['spark']} ", style=theme.ACCENT)
     title.append(ctx.t("welcome"), style=f"bold {theme.ACCENT}")
     if version:
         title.append(f"  v{clean(version)}", style="dim")
@@ -297,7 +308,13 @@ def welcome(ctx: RenderContext, *, version: str, home: str, web_url: str | None,
             line.append_text(_sep(ctx))
             line.append(_session_status(ctx, sess)[0], style="dim")
         rows.append(line)
-    return _out(ctx, Panel(Group(*rows), box=_box(ctx), border_style=theme.ACCENT, padding=(0, 1), expand=False))
+    body: RenderableType = Group(*rows)
+    if logo:
+        body = Table.grid(padding=(0, 2, 0, 0))
+        body.add_column(no_wrap=True)
+        body.add_column(vertical="middle")
+        body.add_row(_logo(), Group(*rows))
+    return _out(ctx, Panel(body, box=_box(ctx), border_style=theme.ACCENT, padding=(0, 1), expand=False))
 
 
 def tips(ctx: RenderContext, has_sessions: bool) -> RenderableType:

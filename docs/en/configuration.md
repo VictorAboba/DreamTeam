@@ -31,6 +31,8 @@ independent_review = true # another member accepts an agent's task (or you, if t
 crew_review = true       # a crew task its owner completed is checked as a whole (see "Reviews"); false: done once the owner completes it
 network = "on"           # "off": the agents' commands and MCP servers have no internet (see "Session without internet")
 clarify = false          # true: the planner asks you about the goal first; a critical question pauses the swarm
+mode = "board"           # board: a task board; thread: a feed and a vote (see "Work mode"); fixed when a session is created
+goal_rule = "democracy"  # thread mode: democracy (more than half of the AI agents for the goal) | veto (all of them)
 
 [[roles]]                # your own role in the catalog (to change a built-in one, give its id: name = "tester")
 name = "Designer"
@@ -48,6 +50,7 @@ context_tokens = 120000  # threshold for compacting an agent's history into a su
 file_settle_seconds = 60 # file_changed fires once the file has not changed this long or the agents who changed it ended their turns (0 means at every change)
 file_max_wait_seconds = 300 # ...but no later than this after the first change (0 means no limit)
 trigger_wake_seconds = 180  # a member's repeating trigger wakes it at most this often; the fires in between come in one notice (0 means at every fire)
+digest_seconds = 60      # thread mode: a `digest` subscription wakes an idle agent at most this often (at least 10)
 
 [shell]                  # the agents' shell (the full list is on the "Settings" tab)
 timeout = 120            # a call waits this many seconds for a command; after that it runs as a background job
@@ -136,6 +139,15 @@ limit, every wake-up of an agent shows how much is spent. The budget bar on the 
 terminal's status line take the warning colour at 80 %, whatever `budget_notice_at` says. On the "Settings" tab the
 field is under "Defaults for new sessions", after the budget; the new-session dialog and a session's ⚙ dialog do not
 have it.
+
+## Work mode
+
+`mode` and `goal_rule` are defaults for new sessions: `mode` chooses between a task board and a
+[thread](thread-mode.md), `goal_rule` is how the vote in a thread session decides the goal. Saving another value never
+changes an existing session: its mode is fixed, and its rule is changed in its ⚙ settings or with `/rule`. On the
+"Settings" tab they are "Work mode" and "Goal decision" under "Defaults for new sessions", and `digest_seconds` is
+"Subscription digest, s" under the agents. `independent_review` and `crew_review` do nothing in a thread session: it
+has no tasks.
 
 ## Reviews
 

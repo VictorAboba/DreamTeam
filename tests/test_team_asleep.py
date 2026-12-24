@@ -181,6 +181,9 @@ async def test_a_changed_board_re_arms_it_but_the_delay_keeps_doubling_under_the
             rested(swarm)
         assert waits == [5, 10, 20]                                 # 5, 10, 20 x idle_nudge_seconds
         assert len(rows(swarm, "u_team_asleep")) == 3               # the first wake of each board state
+        # the three wakes came under the old goal: their stamps go back by DUE, so the new goal's is later even where
+        # time.time() has not ticked since the third (Windows' 15.6 ms clock), and its count is 0
+        swarm.db.execute("UPDATE notifications SET ts = ts - ?", (DUE,))
         swarm.db.set("goal", {**swarm.goal(), "updated_at": time.time()})  # a new goal: the count starts again
         swarm.db.execute("UPDATE tasks SET updated_at = ?", (time.time() + 10,))
         rested(swarm)

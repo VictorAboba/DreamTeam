@@ -5473,8 +5473,9 @@ settings; ValueError when they are invalid):
   README.md / README.ru.md (updating), docs/TUI.md and docs/en|ru/transfer.md, and the release note of the
   version, say to finish or export the sessions before updating, that this version lists them but does not open
   them, and that there is no conversion; 0.1.0 has no `dreamteam export` either, so they name the route of updating
-  and then exporting with this version (which exports them with a warning, §20.2). The README's short "Updating to 0.2.0" / «Обновление до 0.2.0» (under
-  Install) links to the full section of that name in docs/en|ru/getting-started.md (also linked from the docs
+  and then exporting with this version (which exports them with a warning, §20.2). The README's short
+  "Updating" / «Обновление» (under Install) links to the full "Updating from 0.1.x" / «Обновление с 0.1.x» in
+  docs/en|ru/getting-started.md (also linked from the docs
   index, features.md's "Sessions" row, terminal.md and transfer.md); they say "sessions in which agents already
   worked (almost every session of 0.1.x)", never every session of 0.1.x, since one in which no LLM member ran opens
   as usual. To open one again the docs name DreamTeam 0.1.1, not "that version" as the hub's message does: 0.1.0 has
@@ -7015,7 +7016,9 @@ dreamteam import FOLDER [--include CATEGORIES]... [--session ID|UID]... [--dry-r
     for `project` with a "files" check, the `claude-project:x` rows sent and dropped when the folder changes; the
     copy's «Обзор…» disabled in a container without api roots; `closeModal` asking for a typed `#ns-ws-path`.
 - **home.html + home.js + home.css** (launcher page, `/`): header (DreamTeam, tabs «Сессии» / «Скиллы» /
-  «Настройки», RU/EN, theme, connection state; the tab is kept in the URL hash, `#skills`); live updates from `/ws`
+  «Настройки», RU/EN, theme, connection state; the tab is kept in the URL hash, `#skills`); the logo of both pages is
+  `logo.svg` in the header and `favicon.svg`, and `logo-animated.svg` on the empty sessions list, all made by
+  scripts/logo.py; live updates from `/ws`
   plus a 5 s poll (a `sessions.changed` event with change "skills" or "skill-envs" reloads the skills); texts in ru
   and en.
   - Sessions tab: a big «Начать новую сессию» button, search and the filters all / running / stopped, and a

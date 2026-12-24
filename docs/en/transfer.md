@@ -13,12 +13,14 @@ The same two commands make a backup: export the home to an external disk, and im
   `unrecognized arguments`, and `dreamteam export` without a folder opens the terminal interface with the goal
   "export". Keep the same version on both computers: an older one refuses what a newer one wrote (a new export
   format, new columns in a session's database, a new tool set of the agents).
-- **Sessions of an earlier version.** Since 0.2.0 the reverse holds too: 0.2.0 does not open the sessions in which
-  agents of an earlier version already worked (almost every session of 0.1.x). It exports them, with a warning, and
-  its import refuses them; there is no conversion. Before updating to 0.2.0, finish the sessions you still need or
-  export them, and keep the folder. On 0.1.0, which has no export, finish them, or update and then export them with
-  0.2.0. To open one again, import it into a separate home with DreamTeam 0.1.1 (0.1.0 has neither export nor
-  import): see [Updating to 0.2.0](getting-started.md#updating-to-020).
+- **Thread sessions.** A [thread session](thread-mode.md) travels whole, with its posts, comments, votes and
+  subscriptions. Both computers need DreamTeam 0.5.0 or newer for it: an older version refuses such a session.
+- **Sessions of an earlier version.** Since 0.2.0 the reverse holds too: it and newer versions do not open the
+  sessions in which agents of 0.1.x already worked (almost every session of 0.1.x). They export them, with a warning,
+  and their import refuses them; there is no conversion. Before updating from 0.1.x, finish the sessions you still need
+  or export them, and keep the folder. On 0.1.0, which has no export, finish them, or update and then export them with
+  the new version. To open one again, import it into a separate home with DreamTeam 0.1.1 (0.1.0 has neither export nor
+  import): see [Updating from 0.1.x](getting-started.md#updating-from-01x).
 - **Export** works while DreamTeam runs: the home is only read. A session that runs at that moment is exported as
   it is on disk right now, and the report warns about it.
 - **Import** is refused while another DreamTeam process serves the target home: `dreamteam serve`, the terminal
@@ -281,9 +283,10 @@ so a folder you once copied by hand is recognized on both computers too.
   (unknown tables and columns, a newer tool set) or by an earlier one that this version does not open (`import it
   with the version that made it`: for a session of 0.1.x, DreamTeam 0.1.1, see
   [Before you start](#before-you-start)), when the database changed after the export (its checksum does not match),
-  when a move of its workspace did not finish on either computer, when its folder would overlap another
-  session's folder or the export folder, when the folder outside the home it works in cannot be used here (see
-  below), or when the export carries none of its files while its folder here has some.
+  when a move of its workspace did not finish on either computer, when the session with the same uid here works in the
+  other [mode](thread-mode.md), when its folder would overlap another session's folder or the export folder, when the
+  folder outside the home it works in cannot be used here (see below), or when the export carries none of its files
+  while its folder here has some.
 - File names this computer's file system cannot hold (characters Windows refuses; names that differ only in case,
   on Windows and macOS) get a warning: such a session cannot be copied until you rename them on the source
   computer.

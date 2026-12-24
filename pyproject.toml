@@ -1,6 +1,6 @@
 [project]
 name = "dreamteam"
-version = "0.5.0"
+version = "0.5.1"
 description = "A self-organizing swarm of AI agents with no leader: a shared task board, git workspace, messages, triggers, agents that write their own MCP tools, and the swarm itself as an MCP server"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -24,11 +24,11 @@ classifiers = [
 dependencies = [
     "mcp>=2.3,<3",
     "anthropic>=1.17.0,<2",
-    "openai>=3.41.0,<4",
+    "openai>=3.60.0,<4",
     "starlette>=1.10.0",
-    "uvicorn>=0.31",
-    "httpx2>=2.16.0",
-    "websockets>=17.3",
+    "uvicorn>=0.55.0",
+    "httpx2>=2.16.2",
+    "websockets>=17.4",
     "prompt-toolkit>=3.0.43",
     "rich>=13.7",
 ]
@@ -42,7 +42,7 @@ Issues = "https://github.com/VictorAboba/DreamTeam/issues"
 dreamteam = "dreamteam.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=9.2.0", "pytest-asyncio>=1.4.1"]
+dev = ["pytest>=9.2.0", "pytest-asyncio>=1.5.0"]
 
 [build-system]
 requires = ["hatchling"]

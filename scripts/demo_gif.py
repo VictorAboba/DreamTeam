@@ -1,14 +1,15 @@
-"""Record the README demo: a swarm of four agents working on a goal on the web board.
+"""Record the README demos: a swarm of four agents working on a goal, on the task board and in a thread.
 
-    uv run --with playwright --with imageio-ffmpeg python scripts/demo_gif.py
+    uv run --with playwright --with imageio-ffmpeg python scripts/demo_gif.py                 # the task board
+    uv run --with playwright --with imageio-ffmpeg python scripts/demo_gif.py --mode thread   # the feed and the vote
 
-The agents run on a scripted model (dreamteam.llm.scripted.ScriptedLLM): every board action, message and file is
-real and goes through the same tools a live model calls, but what the agents decide is written below in SCENARIO
-order, with pauses so the eye can follow. No API key is needed and every run looks the same. Everything happens in a
-throwaway home folder; nothing from your own ~/DreamTeam is read or shown.
+The agents run on a scripted model (dreamteam.llm.scripted.ScriptedLLM): every board action, message and file is real
+and goes through the same tools a live model calls, but what the agents decide is written below (Scenario,
+Discussion), with pauses so the eye can follow. No API key is needed and every run looks the same. Everything happens
+in a throwaway home folder; nothing from your own ~/DreamTeam is read or shown.
 
 The browser is Playwright's Chromium (`playwright install chromium` once), or Edge/Chrome with --channel. The GIF
-is encoded by the ffmpeg that imageio-ffmpeg ships. Output: docs/assets/demo.gif (--out)."""
+is encoded by the ffmpeg that imageio-ffmpeg ships. Output: docs/assets/demo.gif, demo-thread.gif (--out)."""
 
 from __future__ import annotations
 
@@ -32,7 +33,9 @@ from dreamteam.models import Status
 from dreamteam.sessions import SessionManager
 
 ROOT = Path(__file__).resolve().parents[1]
-GOAL = "Build a CLI that converts CSV to JSON, with tests"
+GOALS = {"board": "Build a CLI that converts CSV to JSON, with tests",
+         "thread": "Find out why the nightly import is slow, put the fix in REPORT.md"}
+SESSIONS = {"board": "csvjson", "thread": "nightly-import"}
 TEAM = [("Emma Clark", "architect"), ("Liam Foster", "developer"), ("Maya Reed", "developer"),
         ("Owen Brooks", "tester")]
 EMMA, LIAM, MAYA, OWEN = (name for name, _ in TEAM)
@@ -84,7 +87,7 @@ def read_rows(path: str) -> list[dict]:
 CLI_PY = '''"""csvjson: convert a CSV file to JSON."""
 import argparse
 import json
-
+import sys
 
 from .reader import read_rows
 
@@ -137,6 +140,18 @@ Numbers become numbers, empty cells become null.
 """
 
 
+REPORT_MD = """# Why the nightly import is slow
+
+44 of its 52 minutes go to one database commit per row (640k rows).
+
+**Fix:** commit in batches of 1000 rows. Expected time: about 9 minutes.
+A batch that fails is retried row by row; bad rows go to `rejects.csv`.
+"""
+ROLLBACK_MD = """
+**Way back:** `--batch-size 1` restores the old behaviour.
+"""
+
+
 def call(name: str, /, **arguments: Any) -> dict:
     return {"tool_calls": [{"name": name, "arguments": arguments}]}
 
@@ -158,6 +173,10 @@ class Scenario:
             4: [(True, "Cases cover the reader and both output modes.")],
             5: [(True, "Usage matches the flags.")],
         }
+
+    @property
+    def progress(self) -> str:
+        return f"steps done: {self.done}, flags: {sorted(self.flags)}"
 
     # each step: (pause before acting, condition(swarm) -> bool, action(swarm) -> dict)
     def steps(self, name: str) -> list[tuple[float, Any, Any]]:
@@ -271,6 +290,107 @@ class Scenario:
         return call("wait", reason="waiting for the next task")
 
 
+class Discussion:
+    """The thread demo: one list of steps for the whole team, in the order they happen. An agent whose turn has not
+    come is held inside its model call; a step ends when its agent comes back with the results of its calls. The
+    VIEW steps belong to the person at the browser: they open a post."""
+
+    VIEW = "view"
+
+    def __init__(self, pace: float = 1.0) -> None:
+        self.pace = pace
+        self.t0 = time.monotonic()
+        self.cursor = 0
+        self.acting: str | None = None
+        self.steps = self._steps()
+
+    @property
+    def progress(self) -> str:
+        return f"step {self.cursor} of {len(self.steps)}"
+
+    # each step: (who, pause before acting, action(swarm) -> tool calls; for VIEW the number of the post)
+    def _steps(self) -> list[tuple[str, float, Any]]:
+        def say(post: int, text: str, to: str | None = None):
+            """Read the post, then comment on it, in reply to the last comment of `to`."""
+            def action(swarm) -> list[dict]:
+                reply = {} if to is None else {
+                    "reply_to": f"c{[c['id'] for c in swarm.forum.comments(post) if c['author'] == to][-1]}"}
+                return [("post_read", {"post_id": post}), ("comment", {"post_id": post, "text": text, **reply})]
+            return action
+
+        def publish(title: str, text: str):
+            return lambda swarm: [("feed", {}), ("post_create", {"title": title, "text": text})]
+
+        def vote(target: str, value: str = "like"):
+            return lambda swarm: [("vote", {"target": target, "value": value})]
+
+        def write(content: str):
+            return lambda swarm: [("write_file", {"path": "REPORT.md", "content": content})]
+
+        return [
+            (self.VIEW, 0.6, 2),
+            (EMMA, 0.8, say(2, "Three suspects: the database, the download, the parser. I take the database.")),
+            (LIAM, 1.3, say(2, "I take the download: the file comes over SFTP.", EMMA)),
+            (MAYA, 1.2, say(2, "The parser is mine, timed on yesterday's file.", EMMA)),
+            (OWEN, 1.2, say(2, "I'll reproduce whatever you find before we trust it.")),
+            (LIAM, 1.5, publish("The download is not the problem: 40 s of 52 min",
+                                "Three nights in the log: 38, 40 and 41 seconds.")),
+            (MAYA, 1.2, publish("Parsing takes 3 min, nearly all of it dates",
+                                "Worth fixing later, but it does not explain 52 minutes.")),
+            (EMMA, 1.2, publish("44 of 52 min go to one commit per row", (
+                "The import commits after **every row**, 640k times a night.\n\n"
+                "| 10k rows | time |\n|---|---|\n| a commit per row | 41 s |\n| batches of 1000 | 1.3 s |"))),
+            (self.VIEW, 0.9, 5),
+            (OWEN, 1.6, say(5, "Reproduced on a copy of the table: 42 s against 1.4 s.")),
+            (MAYA, 0.8, vote("#5")),
+            (LIAM, 1.3, say(5, "What happens to a batch with one bad row in it?")),
+            (EMMA, 1.6, say(5, "It is retried row by row, bad rows go to `rejects.csv`.", LIAM)),
+            (LIAM, 1.0, vote("#5")),
+            (OWEN, 0.4, vote("#5")),
+            (EMMA, 1.1, write(REPORT_MD)),
+            (self.VIEW, 0.7, 1),
+            (MAYA, 1.2, vote("#1")),
+            (OWEN, 1.2, vote("#1", "dislike")),
+            (OWEN, 0.5, say(1, "Not yet: REPORT.md has no way back if batches misbehave.")),
+            (EMMA, 1.6, write(REPORT_MD + ROLLBACK_MD)),
+            (EMMA, 0.6, say(1, "Added: `--batch-size 1` restores the old behaviour.", OWEN)),
+            (OWEN, 1.7, vote("#1")),
+            (LIAM, 1.4, vote("#1")),
+        ]
+
+    async def act(self, swarm, name: str) -> dict:
+        if self.acting == name:   # the results of its calls are in: the next step may begin
+            self.acting = None
+            self.cursor += 1
+        while self.cursor < len(self.steps):
+            who, pause, action = self.steps[self.cursor]
+            if who == name:
+                await asyncio.sleep(pause * self.pace)
+                self.acting = name
+                calls = action(swarm)
+                what = ", ".join(tool for tool, _ in calls)
+                print(f"{time.monotonic() - self.t0:5.1f}s  {name}: {what}", flush=True)
+                return {"tool_calls": [{"name": tool, "arguments": arguments} for tool, arguments in calls]}
+            await asyncio.sleep(0.05)
+        return call("wait", reason="the vote is decided")
+
+    async def watch(self, page) -> None:
+        """The person at the browser: opens the posts of the VIEW steps and keeps the newest comment in sight."""
+        while True:
+            if self.cursor < len(self.steps) and self.steps[self.cursor][0] == self.VIEW:
+                _, pause, post = self.steps[self.cursor]
+                await asyncio.sleep(pause * self.pace)
+                await page.click(f'#thread-feed [data-open-post="{post}"]')
+                self.cursor += 1
+            await page.evaluate("""(() => {
+                const box = document.getElementById("thread-post");
+                if (box.scrollHeight === box.seenHeight) return;
+                box.seenHeight = box.scrollHeight;
+                box.scrollTo({top: box.scrollHeight, behavior: "smooth"});
+            })()""")
+            await asyncio.sleep(0.1)
+
+
 def remove(path: Path) -> None:
     """Delete a folder, read-only files included (git keeps its objects read-only, which Windows refuses to
     delete as they are)."""
@@ -299,7 +419,7 @@ async def record(args) -> Path:
     home = Path(tempfile.mkdtemp(prefix="dreamteam-demo-"))
     (home / "dreamteam.toml").write_text(SETTINGS, encoding="utf-8")
     fixed_names()
-    scenario = Scenario(args.pace)
+    scenario = (Scenario if args.mode == "board" else Discussion)(args.pace)
     holder: dict[str, Any] = {}
 
     def factory(profile, agent: str) -> ScriptedLLM:
@@ -313,7 +433,7 @@ async def record(args) -> Path:
     frames: list[tuple[float, Path]] = []   # (wall-clock time the frame was painted, its PNG)
     try:
         await asyncio.wait_for(listening.wait(), 30)
-        summary = await manager.create("csvjson", start=False)
+        summary = await manager.create(SESSIONS[args.mode], start=False, overrides={"swarm": {"mode": args.mode}})
         holder["sid"] = sid = summary["id"]
         swarm = await manager.start(sid)   # running, no goal yet: the agents wait for one
         async with async_playwright() as pw:
@@ -341,25 +461,31 @@ async def record(args) -> Path:
             await page.click("#goal-btn")
             await page.wait_for_selector("#g-title")
             await asyncio.sleep(0.4)
-            await page.type("#g-title", GOAL, delay=38)
+            await page.type("#g-title", GOALS[args.mode], delay=38)
             await asyncio.sleep(0.5)
             await page.click("#g-save")
             scenario.t0 = time.monotonic()
+            watching = asyncio.ensure_future(scenario.watch(page)) if args.mode == "thread" else None
             deadline = time.monotonic() + args.timeout
             while (swarm.goal() or {}).get("status") != "done":
+                if watching is not None and watching.done():
+                    watching.result()   # it never ends by itself: raises what stopped it
                 if time.monotonic() > deadline:
                     for t in swarm.board.list(include_closed=True):
                         print(f"  #{t.id} {t.status} {t.assignee} -> {t.reviewer}: {t.title}")
-                    print(f"  steps done: {scenario.done}, flags: {sorted(scenario.flags)}")
+                    print(f"  {scenario.progress}")
                     raise RuntimeError("the scenario did not finish in time")
                 await asyncio.sleep(0.2)
             await asyncio.sleep(0.8)
-            # the end: the task whose first version was sent back, scrolled to its discussion and review
-            await page.click('.card[data-id="2"]')
-            await page.wait_for_selector("#discussion-title")
-            await asyncio.sleep(0.6)
-            await page.evaluate("document.getElementById('discussion-title')"
-                                ".scrollIntoView({block: 'start', behavior: 'smooth'})")
+            if watching is not None:
+                watching.cancel()   # the end: post #1 with the votes that reached the goal
+            else:
+                # the end: the task whose first version was sent back, scrolled to its discussion and review
+                await page.click('.card[data-id="2"]')
+                await page.wait_for_selector("#discussion-title")
+                await asyncio.sleep(0.6)
+                await page.evaluate("document.getElementById('discussion-title')"
+                                    ".scrollIntoView({block: 'start', behavior: 'smooth'})")
             await asyncio.sleep(args.tail)
             t_end = time.time()
             await cdp.send("Page.stopScreencast")
@@ -403,7 +529,8 @@ def encode(frames: list[tuple[float, Path]], t_end: float, frames_dir: Path, arg
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--out", default=str(ROOT / "docs" / "assets" / "demo.gif"))
+    ap.add_argument("--mode", choices=["board", "thread"], default="board", help="which demo to record")
+    ap.add_argument("--out", help="default: docs/assets/demo.gif, with --mode thread demo-thread.gif")
     ap.add_argument("--port", type=int, default=8799)
     ap.add_argument("--channel", help="browser channel: msedge, chrome (default: Playwright's Chromium)")
     ap.add_argument("--theme", choices=["light", "dark"], default="dark")
@@ -413,11 +540,15 @@ def main() -> None:
     ap.add_argument("--fps", type=int, default=12)
     ap.add_argument("--colors", type=int, default=128)
     ap.add_argument("--lead", type=float, default=0.8, help="seconds of the empty board before the goal is typed")
-    ap.add_argument("--pace", type=float, default=0.75, help="multiplies the agents' pauses: below 1 is faster")
+    ap.add_argument("--pace", type=float,
+                    help="multiplies the agents' pauses: below 1 is faster (default: 0.75 for the "
+                    "board, 1 for the thread, which has more to read)")
     ap.add_argument("--tail", type=float, default=2.8, help="seconds the finished task stays open at the end")
     ap.add_argument("--timeout", type=float, default=90, help="give up when the goal is not done after this long")
     ap.add_argument("--keep", action="store_true", help="keep the temporary home and the frames")
     args = ap.parse_args()
+    args.out = args.out or ROOT / "docs" / "assets" / ("demo.gif" if args.mode == "board" else "demo-thread.gif")
+    args.pace = args.pace or (0.75 if args.mode == "board" else 1.0)
     asyncio.run(record(args))
 
 

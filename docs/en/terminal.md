@@ -26,6 +26,11 @@
   and `/task N` of any task lists its direct subtasks indented, under "Directions (k)" for a crew task, otherwise
   "Subtasks (k)". [Crew tasks](features.md) are made in the web board's task forms, over MCP or by the agents; the
   terminal has no command for that.
+- **Thread sessions.** `--mode thread` at the start or `/mode thread` before the goal makes the sessions of this window
+  [thread sessions](thread-mode.md): a feed of posts and a vote instead of a task board. They have commands of their
+  own: `/feed`, `/post`, `/comment`, `/like`, `/dislike`, `/unvote` and `/done`; `/rule` shows or changes how the vote
+  decides the goal, and `#` suggests posts instead of tasks ([the commands](thread-mode.md#taking-part-yourself)).
+  `/help` lists the commands of the open session's mode.
 - **The spinner** `✻ Huddling… (12s · ↑ 4.2k ↓ 310 · $0.12 · esc to pause)` is shown while the agents work.
   `Esc` pauses the swarm, `/pause` resumes it.
 - **Clarify mode and questions.** `/clarify on` (or `--clarify` at the start) makes the planner ask you about the goal
@@ -41,14 +46,15 @@
   `/hire Role [| instructions]`,
   `/trace [Name | N]`, `/span N [ctx]`, `/files [path]`, `/cat path`, `/unlock path`, `/cost`, `/status`,
   `/model [profile]`,
-  `/pause`, `/wrapup [off]`, `/clarify [on|off]`, `/budget N`, `/max N`, `/approve name|N`, `/reject name|N`, `/stop`,
-  `/web`, `/settings`, `/verbose`, `/lang ru|en`, `/clear`, `/exit`.
+  `/pause`, `/wrapup [off]`, `/clarify [on|off]`, `/mode [board|thread]`, `/rule [democracy|veto]`, `/budget N`,
+  `/max N`, `/approve name|N`, `/reject name|N`, `/stop`, `/web`, `/settings`, `/verbose`, `/lang ru|en`, `/clear`,
+  `/exit`.
 - **Sessions of an earlier version.** This version does not open a session in which agents of an earlier version
   already worked (almost every session of 0.1.x). `/sessions` and the list of `dreamteam -r` show it with the status
   "earlier version". Enter on it, `/resume ID` and `dreamteam -r ID` print why it does not open and attach nothing;
   `Del` deletes it as usual. The `main` session of an old project is never deleted: when it is one of them, `Del`
   and `/delete` print its own message, which names the file to delete by hand. See
-  [Updating to 0.2.0](getting-started.md#updating-to-020).
+  [Updating from 0.1.x](getting-started.md#updating-from-01x).
 - **Sessions of the HTTP API.** A session a program created through the [HTTP API](http-api.md) is that program's
   job: `/sessions` and the list of `dreamteam -r` mark it "HTTP API", and `dreamteam -c` never picks it, so a busy
   client never makes its sessions the ones you continue. When all the sessions are such, `-c` says so: "There is no
@@ -121,7 +127,9 @@ and a question that pauses the swarm one more (`stream-json` shows the events in
 the provider does not report the cost), that most of the budget is spent, that nobody in the team works while
 nothing is set to wake the team, and that every open task waits for you or a member who joined through MCP (the run
 then still waits, until `--timeout` if you gave one).
-`--clarify` / `--no-clarify` do not work with `-c` / `-r`: change an existing session with `/clarify`.
+`--clarify` / `--no-clarify` do not work with `-c` / `-r`: change an existing session with `/clarify`. `--mode` and
+`--goal-rule` do not either: the mode of a session is fixed, its goal rule is changed with `/rule`. In a
+[thread session](thread-mode.md) the `json` result carries `mode`, `posts` and `decision` (how the goal was decided).
 A session created through the [HTTP API](http-api.md) with `answers: "auto"` is answered by the hub itself. `-r ID`
 of such a session sends no reply, approval or answer of its own, with or without `--no-auto-reply`, and prints no line
 that a member waits for you, so nothing is answered twice; with `--verbose` it says so in one line on stderr. `-p -c`
@@ -160,7 +168,8 @@ for confirmation `y/N`, `--yes` skips the question),
 approve X [replace] | reject X [reason] | reinstall X | log X | clean-envs` ([skills](skills.md): the library,
 attaching by name, path or URL, the decision on a member's proposal, packages and their log).
 The console's `/board` lists subtasks indented under their parent, `/show N` of a task with subtasks lists them (for a
-crew task, also who works on it and its free directions), and `/task` creates an ordinary task.
+crew task, also who works on it and its free directions), and `/task` creates an ordinary task. The
+console has no commands for the feed of a [thread session](thread-mode.md), and its task commands are refused there.
 The console connects to a running session: `dreamteam console` (or `dreamteam console --session 003-snake`).
 `--session` of a session of an earlier version prints its message (exit code 1); without `--session` the
 console picks only among the sessions this version opens, and never a session created through the

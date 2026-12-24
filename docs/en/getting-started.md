@@ -15,7 +15,7 @@ uv tool install git+https://github.com/VictorAboba/DreamTeam.git
   `dreamteam` is not found after the install, add this folder to PATH with `uv tool update-shell` and open the
   terminal again.
 - To update to the latest version: `uv tool upgrade dreamteam` (from 0.1.x, read
-  [Updating to 0.2.0](#updating-to-020) first). To remove: `uv tool uninstall dreamteam`.
+  [Updating from 0.1.x](#updating-from-01x) first). To remove: `uv tool uninstall dreamteam`.
 
 To change the code, clone the repository and install it from the repository folder with `--editable`. Code changes
 then take effect at once.
@@ -28,33 +28,35 @@ After you change the dependencies in `pyproject.toml` or move the repository fol
 `uv tool install --editable . --force`. Without an install, run DreamTeam from the repository folder through uv:
 `uv sync`, then `uv run dreamteam …`. The tests run the same way, see [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
-### Updating to 0.2.0
+### Updating from 0.1.x
 
-0.2.0 brings [crew tasks](features.md) and a new tool set for the agents. It does not open the sessions in which
-agents of an earlier version already worked (almost every session of 0.1.x), and there is no conversion.
+The sessions of 0.2.0 and newer open in this version as before, so there is nothing to prepare. Since 0.2.0 the agents
+have a new tool set, so this version does not open the sessions in which agents of 0.1.x already worked (almost every
+session of 0.1.x), and there is no conversion.
 
 - **Before updating**, finish the sessions you still need, or export them and keep the folder:
   `dreamteam export FOLDER --include sessions` (one session: add `--session ID`; see
   [Moving to another computer](transfer.md)). 0.1.0 has no `dreamteam export`: there, finish the sessions, or
-  update and then export them with 0.2.0, which exports them with a warning.
+  update and then export them with the new version, which exports them with a warning.
 - **After updating**, such sessions stay in the list, marked as sessions of an earlier version: in `dreamteam sessions`,
   on the home page ("Earlier version") and in the terminal interface's `/sessions` ("earlier version"). The session's
   card on the home page says why it does not open, and so does Enter in the terminal interface's list. Such a
-  session can be deleted and exported, but not opened, started or resumed, and the import of 0.2.0 refuses it.
+  session can be deleted and exported, but not opened, started or resumed, and the import refuses it.
   When the most recent session is one of them, `dreamteam -c` says so and opens nothing: start a new session.
 - **A session in which no agent has run yet** (for example, one that was never started) opens as usual.
 - **To open a session of an earlier version again**, import its export into a separate home with DreamTeam 0.1.1
   (0.1.0 has neither export nor import; 0.1.1 opens the sessions of 0.1.0 too). uvx runs 0.1.1 without replacing
-  the installed 0.2.0, for example:
+  the installed version, for example:
 
   ```bash
   uvx --from "git+https://github.com/VictorAboba/DreamTeam.git@v0.1.1" dreamteam import FOLDER --home NEW_HOME
   uvx --from "git+https://github.com/VictorAboba/DreamTeam.git@v0.1.1" dreamteam --home NEW_HOME
   ```
 
-  `NEW_HOME` is a new, empty folder, not the home 0.2.0 uses. Export only the sessions (`--include sessions`) and set up the models in the new home's settings, as after a
-  fresh install: once 0.2.0 has saved its settings, 0.1.x may not read them. For the same reason, do not go back to
-  0.1.x in the home 0.2.0 used.
+  `NEW_HOME` is a new, empty folder, not the home the new version uses. Export only the sessions
+  (`--include sessions`) and set up the models in the new home's settings, as after a fresh install: once the new
+  version has saved its settings, 0.1.x may not read them. For the same reason, do not go back to 0.1.x in the home the
+  new version used.
 - **The `main` session of an old project** cannot be exported or deleted from the interface: finish its work before
   updating. Afterwards it can only be removed by hand: delete `<home>/.dreamteam/swarm.db` together with its `-wal`
   and `-shm` files (its message names the path).
@@ -77,7 +79,8 @@ in the same process, so the web board at `http://127.0.0.1:8765` is available to
    the rest becomes the description. You can also put together the starting team there or pick a saved team. Tick
    **"Clarify the goal first"** if the goal has open points: the planner then asks you about them before it plans,
    and the other agents wait ([clarify mode](features.md)). The swarm makes a plan and starts working, and you land on
-   the session board `/s/<id>/`.
+   the session board `/s/<id>/`. "Work mode" chooses between a task board and a [thread](thread-mode.md): a feed where
+   the agents discuss and vote on the goal.
 
 Sessions and settings are stored in the DreamTeam home folder: `~/DreamTeam` (set it with `--home` or the
 `DREAMTEAM_HOME` variable). It holds `dreamteam.toml` with the global settings and `sessions/<id>/` with the data,
@@ -88,9 +91,9 @@ Commands:
 
 | command | what it does |
 |---|---|
-| `dreamteam ["goal"]` / `dreamteam tui` | terminal interface; `-c` continues the last session (never one created through the [HTTP API](http-api.md): open that one with `-r ID`), `-r [ID]` picks or opens a session; for a new session: `--model`, `--agents`, `--team "architect, developer*2"` or `--team NAME` (a saved team), `--max-agents`, `--budget`, `--title`, `--workspace DIR`, `--copy-from DIR\|ZIP` (the session works on a [copy of these files](projects.md#working-on-a-copy-of-files)), `--clarify` / `--no-clarify` (clarify mode for the sessions this window creates); a session of an earlier version (one in which agents of 0.1.x already worked) is not opened: `-c` whose most recent session is one says so and creates nothing, `-r ID` of one shows why ([Updating to 0.2.0](#updating-to-020)) |
-| `dreamteam -p "goal"` | no interface: run the goal and print the result (`--output-format text/json/stream-json`, `--verbose`, `--timeout`, `-c`/`-r ID` for the next instruction to an existing session (a session of an earlier version: exit code 1 and a message saying why it does not open), `--workspace DIR` for the folder of a new session, `--copy-from DIR\|ZIP` for a copy of files in it, `--clarify` only with `--no-auto-reply`); text from stdin is added to the request; its HTTP form is the [HTTP API](http-api.md) |
-| `dreamteam serve [HOME]` | home page, settings, the boards of all sessions, MCP and, with `DREAMTEAM_API_TOKEN` set, the [HTTP API](http-api.md), whose address it prints as `API:` (`--host`, `--port`, `--goal` and `--title` (with `--workspace DIR`, `--copy-from DIR\|ZIP`, `--clarify`), `--no-browser`, `--no-console`); without a terminal, `dreamteam` runs this one |
+| `dreamteam ["goal"]` / `dreamteam tui` | terminal interface; `-c` continues the last session (never one created through the [HTTP API](http-api.md): open that one with `-r ID`), `-r [ID]` picks or opens a session; for a new session: `--model`, `--agents`, `--team "architect, developer*2"` or `--team NAME` (a saved team), `--max-agents`, `--budget`, `--title`, `--workspace DIR`, `--copy-from DIR\|ZIP` (the session works on a [copy of these files](projects.md#working-on-a-copy-of-files)), `--clarify` / `--no-clarify` (clarify mode for the sessions this window creates), `--mode board\|thread` and `--goal-rule democracy\|veto` ([thread mode](thread-mode.md)); a session of an earlier version (one in which agents of 0.1.x already worked) is not opened: `-c` whose most recent session is one says so and creates nothing, `-r ID` of one shows why ([Updating from 0.1.x](#updating-from-01x)) |
+| `dreamteam -p "goal"` | no interface: run the goal and print the result (`--output-format text/json/stream-json`, `--verbose`, `--timeout`, `-c`/`-r ID` for the next instruction to an existing session (a session of an earlier version: exit code 1 and a message saying why it does not open), `--workspace DIR` for the folder of a new session, `--copy-from DIR\|ZIP` for a copy of files in it, `--clarify` only with `--no-auto-reply`, `--mode` and `--goal-rule` for a new session only); text from stdin is added to the request; its HTTP form is the [HTTP API](http-api.md) |
+| `dreamteam serve [HOME]` | home page, settings, the boards of all sessions, MCP and, with `DREAMTEAM_API_TOKEN` set, the [HTTP API](http-api.md), whose address it prints as `API:` (`--host`, `--port`, `--goal` and `--title` (with `--workspace DIR`, `--copy-from DIR\|ZIP`, `--clarify`, `--mode`, `--goal-rule`), `--no-browser`, `--no-console`); without a terminal, `dreamteam` runs this one |
 | `dreamteam sessions` / `dreamteam status` | list of sessions and whether the server is running; sessions of an earlier version are marked, sessions created through the HTTP API end with `\| HTTP API`; `status` also prints `API: <hub>/api/v1` when the hub serves the HTTP API with a token of its own |
 | `dreamteam sessions rm ID [ID …]` | delete sessions with their board, messages, workspace files and traces (asks for confirmation; `--yes` skips the question); a folder outside the session (your project or a folder after `/cd`) stays where it is; sessions of an earlier version are deleted too, but not the `main` session of an old project: its message names the file to delete by hand |
 | `dreamteam export FOLDER` | write the settings, skills, MCP servers and sessions into a folder for another computer or a backup (`--include settings,skills,mcp,sessions`, `--session ID`, `--dry-run`); API keys and `env` values stay here, see [Moving to another computer](transfer.md) |
@@ -99,7 +102,7 @@ Commands:
 | `dreamteam traces [Agent] [--session ID] [--id N] [--span N --context] [--status failed] [--json]` | agent traces in the terminal (with or without the server); without `--session` never those of a session created through the HTTP API |
 | `dreamteam mcp` | DreamTeam as an MCP server over stdio (a proxy to the running server or its own process) |
 | `dreamteam sandbox [HOME]` | the same in Docker |
-| `dreamteam init DIR` + `dreamteam run DIR` | the old mode: one swarm in a project folder, without the home page |
+| `dreamteam init DIR` + `dreamteam run DIR` | the old way: one swarm in a project folder, without the home page (`run` also takes `--mode`, fixed at the first run, and `--goal-rule`) |
 
 To give these commands (except `init` and `run`) another home folder, pass `--home DIR`.
 
