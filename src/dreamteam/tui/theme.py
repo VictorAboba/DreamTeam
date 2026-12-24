@@ -19,9 +19,22 @@ ERROR = "#e0475b"         # errors, failed tasks
 WARN = "#c79200"          # pause, budget, pending approvals
 BASH = "#e3489f"          # `!` bash mode
 INFO = "#5f87d7"          # links, directories
+LOGO_STRAY = "#85858d"    # the dots still flying into the logo's star
 USER = ACCENT             # the user's own name
 USER_ECHO = "#e4e4e4 on #3a3a3a"   # "> text" echo of a sent message: light text on a dark chip (both themes)
 CODE_THEME = "ansi_dark"  # pygments-free ANSI theme: follows the terminal palette, works on light and dark
+
+# The logo in the welcome box, printed by `scripts/logo.py --braille`: for each row the star (ACCENT) and the dots
+# still on their way (LOGO_STRAY), in cells of their own
+LOGO: tuple[tuple[str, str], ...] = (
+    ('     ⢀⡀     ', '          ⠠⠄'),
+    ('    ⢀⣾⣷⡀    ', '        ⠐⠈  '),
+    (' ⢀⣠⣴⣿⣿⣿⣿⣦⣄⡀ ', '            '),
+    (' ⠈⠙⠻⣿⣿⣿⣿⠟⠋⠁ ', '            '),
+    ('    ⠈⢿⡿⠁    ', '  ⢀         '),
+    ('     ⠈⠁     ', ' ⠂⠁         '),
+)
+LOGO_MIN_WIDTH = 80       # a narrower terminal gets the welcome box without the logo
 
 # Agent colours: solarized-like accents, which were designed to read well on both light and dark
 # backgrounds. Errors (red) and the accent (orange) are left out so an agent never looks like an error.

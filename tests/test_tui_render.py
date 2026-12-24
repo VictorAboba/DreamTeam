@@ -1663,13 +1663,19 @@ def test_welcome_tips_help_shortcuts():
                                session=SESSIONS[0]))
     lines = out.split("\n")
     assert lines[0].startswith("╭") and lines[-1].startswith("╰")
-    assert "│ ✻ Добро пожаловать в DreamTeam!  v0.1.0" in lines[1]
-    assert lines[2].strip("│ ") == ""
+    # the logo on the left, the text beside it
+    assert re.search(r"^│ {6}⢀⡀ {3}⠠⠄ {2}Добро пожаловать в DreamTeam!  v0\.1\.0 +│$", lines[1])
+    assert "✻" not in out and "⣿⣿⣿⣿" in lines[3] and "⣿⣿⣿⣿" in lines[4]
     assert "/help — справка · /sessions — сессии · ? — горячие клавиши" in lines[3]
     assert "home: C:/me/DreamTeam" in out and "web:  http://127.0.0.1:8765" in out
     assert "сессия: Калькулятор (001-calc) · работает" in out
     out = plain(render.welcome(ctx(lang="en"), version="1", home="/h", web_url=None, session=None))
     assert "Welcome to DreamTeam!" in out and "web:  off" in out and "session:" not in out
+    # a narrow terminal and one without Unicode get no logo
+    for c in (ctx(lang="en", width=79), ctx(lang="en", unicode=False)):
+        out = plain(render.welcome(c, version="1", home="/h", web_url=None, session=None))
+        assert "Welcome to DreamTeam!" in out and not re.search("[\u2800-\u28ff]", out)
+        assert ("✻ " if c.unicode else "* ") + "Welcome" in out
     out = plain(render.tips(ctx(), False))
     assert out.split("\n")[0].strip() == "Советы для начала:"
     # (a long tip wraps: its next lines are indented under its text)
