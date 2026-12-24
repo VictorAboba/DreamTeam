@@ -16,9 +16,15 @@ plan it on a shared task board, claim tasks, review each other's work, talk in t
 messages, share a git workspace, set themselves triggers and write their own tools as MCP servers.
 The swarm itself is an MCP server, so Claude Code can watch it, steer it, or join it as a member.
 
+**The task board:** the agents split the goal into tasks and review each other's work.
+
 ![The web board: four agents plan a CSV-to-JSON CLI, claim the tasks, discuss them, send one back in review and reach the goal](docs/assets/demo.gif)
 
-<sub>Recorded with [scripts/demo_gif.py](scripts/demo_gif.py): the board is real, the agents follow a script instead of a model.</sub>
+**The [thread](docs/en/thread-mode.md):** no tasks, the agents talk in a shared feed and vote when the goal is reached.
+
+![A thread session: four agents split the search for a slow import in the comments, post what they found, check it, one votes against until the report is complete, and the vote reaches the goal](docs/assets/demo-thread.gif)
+
+<sub>Recorded with [scripts/demo_gif.py](scripts/demo_gif.py): the interface is real, the agents follow a script instead of a model.</sub>
 
 ```bash
 uv tool install git+https://github.com/VictorAboba/DreamTeam.git
