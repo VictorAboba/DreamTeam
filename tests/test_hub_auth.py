@@ -120,6 +120,43 @@ async def test_a_peer_outside_the_container_needs_the_token(token):
     assert (await _call(guard, kind="websocket", path="/ws", headers={"cookie": f"{cookie}={TOKEN}"}))[0] == 200
 
 
+def test_browser_token_form_and_existing_cookie_flow(token):
+    guard = web.GuardMiddleware(_ok_app, host="0.0.0.0")
+    browser = {"accept": "text/html,application/xhtml+xml"}
+    client = TestClient(guard, base_url=BASE, client=PEER)
+    for path, action in (("/", "/"), ("/s/001-x/", "/s/001-x/")):
+        response = client.get(path, headers=browser)
+        assert response.status_code == 401 and response.headers["content-type"].startswith("text/html")
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert "default-src 'none'" in response.headers["content-security-policy"]
+        assert "script-src 'none'" in response.headers["content-security-policy"]
+        assert "form-action 'self'" in response.headers["content-security-policy"]
+        assert f'<form method="get" action="{action}">' in response.text
+        assert 'name="token" type="password"' in response.text
+        assert "Hub key / Ключ хаба" in response.text and "Введите ключ хаба" in response.text
+        assert "<script" not in response.text and "localStorage" not in response.text
+    assert client.head("/", headers=browser).status_code == 401
+    wrong = client.get("/?token=wrong", headers=browser)
+    assert wrong.status_code == 401 and '<form method="get" action="/">' in wrong.text
+
+    # API, static assets, PWA metadata and especially MCP keep their original plain-text refusal.
+    for path in ("/api/state", "/s/001-x/api/state", "/static/app.js", "/manifest.webmanifest", "/sw.js", "/mcp"):
+        response = client.get(path, headers=browser)
+        assert response.status_code == 401 and response.text == web.TOKEN_TEXT, path
+        assert response.headers["content-type"].startswith("text/plain") and "<form" not in response.text
+    assert client.get("/", headers={"accept": "application/json"}).text == web.TOKEN_TEXT
+    assert client.post("/", headers=browser).text == web.TOKEN_TEXT
+    mcp = client.get("/mcp", headers={**browser, **BEARER})
+    assert mcp.status_code == 200 and mcp.content == b"ok"
+
+    # The form submits to the pre-existing query-token flow; SameSite remains Strict.
+    valid = client.get(f"/s/001-x/?token={TOKEN}", headers=browser, follow_redirects=False)
+    assert valid.status_code == 303 and valid.headers["location"] == "/s/001-x/"
+    cookie = valid.headers["set-cookie"]
+    assert "HttpOnly" in cookie and "SameSite=strict" in cookie and "Path=/" in cookie
+    assert client.get("/s/001-x/", headers=browser).status_code == 200
+
 async def test_a_board_url_with_the_token_sets_the_cookie_and_redirects_to_the_clean_url(token):
     guard = web.GuardMiddleware(_ok_app, host="0.0.0.0")
     status, headers = await _call(guard, path="/s/001-x/", query=f"a=1&token={TOKEN}&b=")

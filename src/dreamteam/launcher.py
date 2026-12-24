@@ -36,8 +36,9 @@ from .settings import PROVIDER_CHOICES, check_profile, profile_from_view, settin
 from .skill_deps import EnvManager
 from .skills import SkillError
 from .web import (
-    GRACEFUL_SECONDS, STATIC_DIR, GuardMiddleware, HubServer, UIStaticFiles, check_hub_token, create_app,
-    env_allowed_hosts, hub_server_config, is_api_path, public_base, skill_routes,
+    FILES_UPLOAD_PATH, GRACEFUL_SECONDS, STATIC_DIR, GuardMiddleware, HubServer, UIStaticFiles, check_hub_token,
+    create_app,
+    env_allowed_hosts, hub_server_config, is_api_path, public_base, pwa_routes, skill_routes,
 )
 
 if TYPE_CHECKING:
@@ -80,6 +81,13 @@ def _is_json_request(scope) -> bool:
     for key, value in scope.get("headers", []):
         if key.lower() == b"content-type":
             return value.decode("latin-1").strip().lower().startswith("application/json")
+    return False
+
+
+def _is_octet_request(scope) -> bool:
+    for key, value in scope.get("headers", []):
+        if key.lower() == b"content-type":
+            return value.decode("latin-1").split(";")[0].strip().lower() == "application/octet-stream"
     return False
 
 
@@ -213,8 +221,9 @@ class SessionRouter:
         api = rest.startswith("/api/") or rest.startswith("/mcp")
         # GuardMiddleware (here and in the session app) only knows the paths `/api/...`: the JSON-only POST rule
         # (no cross-site form or text/plain posts) must hold for `/s/{sid}/api/...` as well
-        if (scope["type"] == "http" and scope.get("method") == "POST" and rest.startswith("/api/")
-                and not _is_json_request(scope)):
+        raw_upload_path = rest == FILES_UPLOAD_PATH
+        wrong_raw_type = ((_is_octet_request(scope) is False) if raw_upload_path else (_is_json_request(scope) is False))
+        if scope["type"] == "http" and scope.get("method") == "POST" and rest.startswith("/api/") and wrong_raw_type:
             await PlainTextResponse("Content-Type must be application/json", status_code=415)(scope, receive, send)
             return
         if not self.manager.exists(sid):
@@ -240,7 +249,8 @@ class SessionRouter:
                 await _error_page("Cannot open the session", text, 409)(scope, receive, send)
             return
         if scope["type"] == "http" and not running and (
-                (scope.get("method") == "POST" and rest.startswith("/api/act/")) or rest.startswith("/mcp")):
+                (scope.get("method") == "POST" and (rest.startswith("/api/act/") or rest == FILES_UPLOAD_PATH))
+                or rest.startswith("/mcp")):
             await JSONResponse({"ok": False, "result": STOPPED_TEXT, "error": STOPPED_TEXT},
                                status_code=409)(scope, receive, send)
             return
@@ -706,6 +716,7 @@ def create_launcher_app(manager: "SessionManager", host: str = "127.0.0.1") -> G
         WebSocketRoute("/ws", ws_endpoint),
         Route("/mcp", endpoint),
         Route("/mcp/", endpoint),
+        *pwa_routes(),
         Mount("/static", UIStaticFiles(directory=STATIC_DIR, check_dir=False), name="static"),
     ]
     inner = Starlette(routes=routes, lifespan=lifespan)
@@ -716,7 +727,7 @@ def create_launcher_app(manager: "SessionManager", host: str = "127.0.0.1") -> G
     # launcher MCP manager and closes the API and the session apps at shutdown. /api/v1 goes to the API's own app
     # (_ApiFirst), behind the guard's v1 branch (api=True: the API token, JSON refusals).
     app = GuardMiddleware(_ApiFirst(api.app, router), host=host, extra_hosts=extra_hosts, api=True,
-                          raw_posts={UPLOAD_PATH: "application/zip",
+                          raw_posts={UPLOAD_PATH: "application/zip", FILES_UPLOAD_PATH: "application/octet-stream",
                                      API_UPLOAD_PATH: ("application/octet-stream", "application/zip")})
     app.session_router = router  # type: ignore[attr-defined]
     app.manager = manager  # type: ignore[attr-defined]
