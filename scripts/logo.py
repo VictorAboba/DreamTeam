@@ -58,7 +58,8 @@ STRAGGLERS = [
 SMALL = (2.6, (1.2, 3.0), 0.95, 0.62)
 SMALL_STRAGGLERS = [(50.0, 14.0, 3.6, 1.0), (59.0, 6.0, 2.6, .7), (14.0, 50.0, 3.2, .85)]
 FAVICON_STAR = "M32 2C34 22 42 30 62 32 42 34 34 42 32 62 30 42 22 34 2 32 22 30 30 22 32 2Z"
-TERMINAL = (9, 1.5, 2.0)     # the terminal's star: rows of characters, and how far from the centre ● and • reach
+# the terminal's star: rows of characters, the outline's exponent, and how deep inside it (0..1) • and ● begin
+TERMINAL = (9, 0.72, 0.15, 0.36)
 
 WORD = "DreamTeam"
 CAP = 24.0                   # cap height of the wordmark, in the mark's units
@@ -118,29 +119,22 @@ def small_stragglers() -> str:
 
 
 def terminal() -> list[tuple[str, str]]:
-    """(star, stragglers) of each row of the terminal's mark, a space where there is nothing. The dots are those of the
-    logo in braille, each in the place nearest to its own. Braille has one size of dot, so the larger ones of the middle
-    are characters: ● around the centre, • next to them, in every second cell, the braille dots between them."""
-    rows, big, middle = TERMINAL
-    scale, bits = rows * 4 / SIZE, ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
-
-    def cells(dots) -> dict[tuple[int, int], str]:
-        codes: dict[tuple[int, int], int] = {}
-        for dot in dots:
-            x, y = int(dot[0] * scale), int(dot[1] * scale)
-            codes[y // 4, x // 2] = codes.get((y // 4, x // 2), 0) | bits[y % 4][x % 2]
-        return {cell: chr(0x2800 + code) for cell, code in codes.items()}
-
-    star, flying = cells(swarm_dots()), cells(STRAGGLERS)
-    row0, col0 = round(STAR[1] * scale / 4 - 0.5), round(STAR[0] * scale / 2 - 0.5)
+    """(star, stragglers) of each row of the terminal's mark, a space where there is nothing: ● in the middle, • around
+    it, · at the outline. They stand in every second cell, the rows shifted against each other: a character is twice as
+    high as it is wide, so this spaces them evenly."""
+    rows, p, middle, big = TERMINAL
+    mid, star, flying = rows // 2, {}, {}
     for row in range(rows):
-        for col in range(2 * rows):
-            far = abs(row - row0) + abs(col - col0) / 2   # in rows: a character is twice as high as it is wide
-            if far <= middle and (row - row0 + col - col0) % 2 == 0:
-                star[row, col] = "●" if far <= big else "•"
-    cols = range(min(c for _, c in [*star, *flying]), max(c for _, c in [*star, *flying]) + 1)
-    return [("".join(star.get((row, c), " ") for c in cols),
-             "".join(" " if (row, c) in star else flying.get((row, c), " ") for c in cols)) for row in range(rows)]
+        for col in range(row % 2, 2 * rows - 1, 2):
+            depth = 1 - (abs(col - 2 * mid) / rows) ** p - (abs(row - mid) * 2 / rows) ** p
+            if depth >= 0:
+                star[row, col] = "●" if depth >= big else "•" if depth >= middle else "·"
+    for x, y, r, _ in STRAGGLERS:
+        row, col = int(y * rows / SIZE), round((x - SIZE / 2) * 2 * rows / SIZE) + 2 * mid
+        if not any((row, col + d) in star or (row, col + d) in flying for d in (-1, 0, 1)):   # no room for it
+            flying[row, col] = "•" if r > 1 else "·"
+    return [tuple("".join(layer.get((row, col), " ") for col in range(2 * rows - 1)) for layer in (star, flying))
+            for row in range(rows)]
 
 
 def turned(vx: float, vy: float, a: float) -> tuple[float, float]:

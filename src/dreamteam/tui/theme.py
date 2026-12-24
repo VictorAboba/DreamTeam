@@ -27,15 +27,15 @@ CODE_THEME = "ansi_dark"  # pygments-free ANSI theme: follows the terminal palet
 # The logo in the welcome box, printed by `scripts/logo.py --terminal`: for each row the star (ACCENT) and the dots
 # still on their way (LOGO_STRAY), in cells of their own
 LOGO: tuple[tuple[str, str], ...] = (
-    ('       ⢀         ', '               ⢀⢀'),
-    ('       ⠠         ', '             ⠄⠂  '),
-    ('      ⡐•⡠        ', '            ⠂    '),
-    ('    ⢀⢀●⠍●⡔⡀      ', '                 '),
-    (' ⠠⢂•⡡●⡡●⣔●⠌•⢄⠄   ', '                 '),
-    ('   ⠁⠒⠰●⠡●⠪⠌⠊     ', '                 '),
-    ('      ⠑•⡘        ', '                 '),
-    ('       ⢌⠂        ', '  ⡀⠂             '),
-    ('                 ', '⠐                '),
+    ('        ·        ', '                ·'),
+    ('       · ·       ', '             •   '),
+    ('      · ● ·      ', '            •    '),
+    ('   · • ● ● • ·   ', '                 '),
+    ('· • ● ● ● ● ● • ·', '                 '),
+    ('   · • ● ● • ·   ', '                 '),
+    ('      · ● ·      ', '                 '),
+    ('       · ·       ', '   •             '),
+    ('        ·        ', ' ·               '),
 )
 LOGO_MIN_WIDTH = 82       # a narrower terminal gets the welcome box without the logo
 
